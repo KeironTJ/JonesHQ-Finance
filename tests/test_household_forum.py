@@ -130,7 +130,10 @@ def test_validation_search_category_and_post_deletion(app, user, people):
     assert ForumTopic.query.count() == 0
     client.post('/household/forum/new', data={'title': 'First', 'body': 'Needle in message', 'category_id': category.id})
     topic = ForumTopic.query.one()
-    assert b'First' in client.get('/household/forum?q=Needle').data
+    response = client.get('/household/forum?q=Needle')
+    assert b'First' in response.data
+    assert b'class="list-group-item px-0 py-3 position-relative"' in response.data
+    assert b'class="fw-semibold text-break stretched-link"' in response.data
     assert b'First' not in client.get('/household/forum?q=missing').data
     client.post(f'/household/forum/categories/{category.id}/delete')
     assert ForumCategory.query.count() == 1

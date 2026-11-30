@@ -184,7 +184,10 @@ class ForumService:
         search = (data.get('q') or '').strip()
         if len(search) > 200:
             raise ValueError('Search must be no more than 200 characters.')
-        query = family_query(ForumTopic).options(selectinload(ForumTopic.category))
+        query = family_query(ForumTopic).options(
+            selectinload(ForumTopic.category),
+            selectinload(ForumTopic.creator).selectinload(HouseholdMembership.user),
+        )
         category = ForumService._category(data)
         if category:
             query = query.filter_by(category_id=category)

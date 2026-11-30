@@ -1,28 +1,69 @@
 {% extends 'base.html' %}
+{% from 'shared/_ui.html' import page_header %}
 {% block title %}{{ topic.title }}{% endblock %}
 {% block extra_css %}<style>.forum-message { white-space: pre-wrap; overflow-wrap: anywhere; }</style>{% endblock %}
 {% block content %}
-<a href="{{ url_for('household.forum') }}" class="btn btn-outline-secondary mb-3">Back to forum</a>
-<div class="d-flex justify-content-between flex-wrap gap-3 mb-3"><div><h1 class="text-break">{{ topic.title }}</h1><p class="text-muted">{{ topic.category.name if topic.category else 'General' }} {% if topic.pinned %}&middot; Pinned{% endif %}{% if topic.locked %}&middot; Locked{% endif %}</p></div><a href="{{ url_for('household.forum_notifications') }}" class="btn btn-outline-secondary align-self-start">Notifications</a></div>
-{% if moderator %}<section class="card mb-3"><div class="card-body d-flex gap-2 flex-wrap align-items-end">
-    {% for action, label in [('pin', 'Unpin' if topic.pinned else 'Pin'), ('lock', 'Unlock' if topic.locked else 'Lock')] %}<form method="post" action="{{ url_for('household.forum_moderate', topic_id=topic.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ action }}"><button class="btn btn-sm btn-outline-secondary" type="submit">{{ label }} topic</button></form>{% endfor %}
-    <form method="post" action="{{ url_for('household.forum_moderate', topic_id=topic.id) }}" class="d-flex gap-2 align-items-end"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="category"><div><label class="form-label small" for="move-category">Move to category</label><select class="form-select form-select-sm" id="move-category" name="category_id"><option value="">General</option>{% for category in categories %}<option value="{{ category.id }}" {% if topic.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>{% endfor %}</select></div><button class="btn btn-sm btn-outline-secondary">Move</button></form>
+{% call page_header(topic.title, 'A household conversation. Share ideas kindly and make room for everyone to join in.', 'Household forum') %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('household.forum') }}">All discussions</a>
+    <a class="btn btn-outline-secondary" href="{{ url_for('household.forum_notifications') }}"><i class="bi bi-bell" aria-hidden="true"></i> Notifications</a>
+{% endcall %}
+<div class="d-flex flex-wrap gap-2 align-items-center mb-3" aria-label="Discussion details">
+    <span class="badge text-bg-secondary">{{ topic.category.name if topic.category else 'General' }}</span>
+    {% if topic.pinned %}<span class="badge bg-primary"><i class="bi bi-pin-angle" aria-hidden="true"></i> Pinned discussion</span>{% endif %}
+    {% if topic.locked %}<span class="badge bg-secondary">Replies paused</span>{% endif %}
+    <span class="small text-muted">{{ posts.total - 1 }} {{ 'reply' if posts.total == 2 else 'replies' if posts.total > 2 else 'replies so far' }}</span>
+</div>
+{% if moderator %}<section class="card mb-3" aria-label="Discussion tools"><div class="card-body">
+    <h2 class="h6">Discussion tools</h2>
+    <div class="d-flex gap-2 flex-wrap align-items-end">
+        {% for action, label in [('pin', 'Unpin' if topic.pinned else 'Pin'), ('lock', 'Unlock' if topic.locked else 'Pause replies')] %}
+        <form method="post" action="{{ url_for('household.forum_moderate', topic_id=topic.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ action }}"><button class="btn btn-sm btn-outline-secondary" type="submit">{{ label }}</button></form>
+        {% endfor %}
+        <form method="post" action="{{ url_for('household.forum_moderate', topic_id=topic.id) }}" class="d-flex gap-2 align-items-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="category">
+            <div><label class="form-label small" for="move-category">Move to topic area</label><select class="form-select form-select-sm" id="move-category" name="category_id"><option value="">General</option>{% for category in categories %}<option value="{{ category.id }}" {% if topic.category_id == category.id %}selected{% endif %}>{{ category.name }}</option>{% endfor %}</select></div>
+            <button class="btn btn-sm btn-outline-secondary" type="submit">Move</button>
+        </form>
+    </div>
 </div></section>{% endif %}
-{% if pinned_posts %}<section class="card mb-3" aria-labelledby="pinned-posts-title"><div class="card-body"><h2 class="h5" id="pinned-posts-title"><i class="bi bi-pin-angle" aria-hidden="true"></i> Pinned posts</h2><ul class="mb-0">{% for pinned in pinned_posts %}<li><a href="{{ url_for('household.forum_post_link', post_id=pinned.id) }}">Post by {{ pinned.creator.user.name if pinned.creator and pinned.creator.family_id == topic.family_id else 'Former member' }} &middot; {{ pinned.created_at.strftime('%d %b %Y %H:%M') }} UTC</a></li>{% endfor %}</ul></div></section>{% endif %}
+{% if pinned_posts %}<section class="card mb-3" aria-labelledby="pinned-posts-title"><div class="card-body"><h2 class="h5" id="pinned-posts-title"><i class="bi bi-pin-angle" aria-hidden="true"></i> Pinned posts</h2><ul class="mb-0">{% for pinned in pinned_posts %}<li><a href="{{ url_for('household.forum_post_link', post_id=pinned.id) }}">Post by {{ pinned.creator.user.name if pinned.creator and pinned.creator.user and pinned.creator.user.family_id == topic.family_id else 'Former member' }} &middot; {{ pinned.created_at.strftime('%d %b %Y %H:%M') }} UTC</a></li>{% endfor %}</ul></div></section>{% endif %}
+<section aria-label="Discussion posts">
 {% for post in posts.items %}
 <article class="card mb-3" id="post-{{ post.id }}"><div class="card-body">
-    <div class="d-flex justify-content-between flex-wrap gap-2"><div><strong>{{ post.creator.user.name if post.creator else 'Former member' }}</strong>{% if post.pinned %} <span class="badge bg-primary">Pinned post</span>{% endif %}<div class="small text-muted">{{ post.created_at.strftime('%d %b %Y %H:%M') }} UTC{% if post.edited_at %} &middot; Edited{% endif %}</div></div>
-    {% if forum_service.can_edit(post) %}<div class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('household.forum_edit_post', post_id=post.id) }}">Edit</a><form method="post" action="{{ url_for('household.forum_delete_post', post_id=post.id) }}" onsubmit="return confirm('Delete this post? Adults can remove a whole topic by deleting its first post.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Delete</button></form></div>{% endif %}</div>
+    <div class="d-flex justify-content-between flex-wrap gap-2">
+        <div>
+            <strong>{{ post.creator.user.name if post.creator and post.creator.user and post.creator.user.family_id == topic.family_id else 'Former member' }}</strong>
+            {% if posts.page == 1 and loop.first %}<span class="badge bg-primary-subtle text-primary">Started this discussion</span>{% endif %}
+            {% if post.pinned %}<span class="badge bg-primary">Helpful post</span>{% endif %}
+            <div class="small text-muted">{{ post.created_at.strftime('%d %b %Y %H:%M') }} UTC{% if post.edited_at %} &middot; Edited{% endif %}</div>
+        </div>
+        {% if forum_service.can_edit(post) %}<div class="d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ url_for('household.forum_edit_post', post_id=post.id) }}">Edit</a><form method="post" action="{{ url_for('household.forum_delete_post', post_id=post.id) }}" onsubmit="return confirm('Remove this post?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form></div>{% endif %}
+    </div>
     <div class="forum-message mt-3">{{ forum_service.render_body(post) }}</div>
-    {% for attachment in post.attachments %}<div class="mt-2 d-flex gap-2 align-items-center"><a href="{{ url_for('household.forum_attachment', attachment_id=attachment.id) }}"><i class="bi bi-paperclip" aria-hidden="true"></i> {{ attachment.filename }}</a>{% if forum_service.can_edit(post) %}<form method="post" action="{{ url_for('household.forum_delete_attachment', attachment_id=attachment.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Remove file</button></form>{% endif %}</div>{% endfor %}
+    {% for attachment in post.attachments %}<div class="mt-2 d-flex gap-2 align-items-center"><a href="{{ url_for('household.forum_attachment', attachment_id=attachment.id) }}"><i class="bi bi-paperclip" aria-hidden="true"></i> {{ attachment.filename }}</a>{% if forum_service.can_edit(post) %}<form method="post" action="{{ url_for('household.forum_delete_attachment', attachment_id=attachment.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger" type="submit">Remove file</button></form>{% endif %}</div>{% endfor %}
     {% set liked = post.reactions|selectattr('membership_id', 'equalto', membership.id)|list|length > 0 %}
-    <form method="post" action="{{ url_for('household.forum_react', post_id=post.id) }}" class="mt-3"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-{{ 'primary' if liked else 'outline-primary' }}" type="submit" aria-pressed="{{ 'true' if liked else 'false' }}"><i class="bi bi-hand-thumbs-up" aria-hidden="true"></i> {{ 'Unlike' if liked else 'Like' }} ({{ post.reactions|length }})</button></form>
-    {% if moderator %}<form method="post" action="{{ url_for('household.forum_pin_post', post_id=post.id) }}" class="mt-2"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ 'unpin' if post.pinned else 'pin' }}"><button class="btn btn-sm btn-outline-secondary">{{ 'Unpin' if post.pinned else 'Pin' }} post</button></form>{% endif %}
+    <form method="post" action="{{ url_for('household.forum_react', post_id=post.id) }}" class="mt-3"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-{{ 'primary' if liked else 'outline-primary' }}" type="submit" aria-pressed="{{ 'true' if liked else 'false' }}"><i class="bi bi-heart" aria-hidden="true"></i> {{ 'Appreciated' if liked else 'Appreciate' }} ({{ post.reactions|length }})</button></form>
+    {% if moderator %}<form method="post" action="{{ url_for('household.forum_pin_post', post_id=post.id) }}" class="mt-2"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ 'unpin' if post.pinned else 'pin' }}"><button class="btn btn-sm btn-outline-secondary" type="submit">{{ 'Unpin helpful post' if post.pinned else 'Mark as helpful' }}</button></form>{% endif %}
 </div></article>
 {% endfor %}
+</section>
 {% if posts.pages > 1 %}<nav class="d-flex gap-2 mb-3" aria-label="Post pages">{% if posts.has_prev %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('household.forum_topic', topic_id=topic.id, page=posts.prev_num) }}">Previous</a>{% endif %}<span>Page {{ posts.page }} of {{ posts.pages }}</span>{% if posts.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('household.forum_topic', topic_id=topic.id, page=posts.next_num) }}">Next</a>{% endif %}</nav>{% endif %}
-{% if topic.locked %}<div class="alert alert-secondary">This topic is locked. New replies are disabled.</div>{% else %}<form class="card" method="post" action="{{ url_for('household.forum_reply', topic_id=topic.id) }}" enctype="multipart/form-data"><div class="card-body">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><h2 class="h5">Add a reply</h2><label class="form-label" for="reply">Message</label><textarea class="form-control" id="reply" name="body" rows="4" maxlength="10000" required>{{ submitted.get('body', '') }}</textarea>{% set mention_input = 'reply' %}{% include 'household/forum/_mention_picker.html' %}<label class="form-label mt-3" for="attachment">Attachment (optional, up to 5 MB)</label><input class="form-control mb-3" type="file" id="attachment" name="attachment"><button class="btn btn-primary">Post reply</button>
-</div></form>{% endif %}
+{% if topic.locked %}
+<div class="alert alert-secondary" role="status"><i class="bi bi-lock me-1" aria-hidden="true"></i> Replies are paused for this discussion.</div>
+{% else %}
+<form class="card" method="post" action="{{ url_for('household.forum_reply', topic_id=topic.id) }}" enctype="multipart/form-data">
+    <div class="card-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <h2 class="h5">Join the conversation</h2>
+        <p class="text-muted">Keep it kind and welcoming. Your reply is visible to household members with forum access.</p>
+        <label class="form-label" for="reply">Your reply</label>
+        <textarea class="form-control" id="reply" name="body" rows="4" maxlength="10000" required placeholder="Write a thoughtful reply...">{{ submitted.get('body', '') }}</textarea>
+        {% set mention_input = 'reply' %}{% include 'household/forum/_mention_picker.html' %}
+        <label class="form-label mt-3" for="attachment">Add a file <span class="text-muted">(optional, up to 5 MB)</span></label>
+        <input class="form-control mb-3" type="file" id="attachment" name="attachment">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-reply" aria-hidden="true"></i> Share reply</button>
+    </div>
+</form>
+{% endif %}
 {% endblock %}
 {% block extra_js %}<script src="{{ url_for('static', filename='js/forum_mentions.js') }}"></script>{% endblock %}

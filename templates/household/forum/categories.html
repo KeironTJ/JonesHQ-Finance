@@ -1,8 +1,35 @@
 {% extends 'base.html' %}
+{% from 'shared/_ui.html' import page_header, empty_state %}
 {% block title %}Forum categories{% endblock %}
 {% block content %}
-<a class="btn btn-outline-secondary mb-3" href="{{ url_for('household.forum') }}">Back to forum</a>
-<h1>Forum categories</h1><p class="text-muted">Adults can organize discussions into categories.</p>
-<form class="card mb-3" method="post"><div class="card-body d-flex gap-2 align-items-end flex-wrap"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div><label class="form-label" for="name">Category name</label><input class="form-control" id="name" name="name" maxlength="80" required></div><button class="btn btn-primary">Add category</button></div></form>
-<section class="card"><div class="card-body"><ul class="list-group list-group-flush">{% for category in categories %}<li class="list-group-item d-flex justify-content-between gap-2"><span>{{ category.name }}</span><form method="post" action="{{ url_for('household.forum_delete_category', category_id=category.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger">Delete</button></form></li>{% else %}<li class="list-group-item">No categories yet. Topics can always be posted in General.</li>{% endfor %}</ul></div></section>
+{% call page_header('Topic areas', 'Keep household conversations easy to browse. Adults can add and manage areas; members can always post in General.', 'Household forum') %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('household.forum') }}">Back to discussions</a>
+{% endcall %}
+<form class="card mb-3" method="post">
+    <div class="card-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="d-flex gap-2 align-items-end flex-wrap">
+            <div><label class="form-label" for="name">New topic area</label><input class="form-control" id="name" name="name" maxlength="80" required placeholder="For example, Family plans"></div>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add area</button>
+        </div>
+    </div>
+</form>
+<section class="card" aria-label="Forum topic areas">
+    <div class="card-body">
+        <ul class="list-group list-group-flush">
+            {% for category in categories %}
+            <li class="list-group-item px-0 d-flex justify-content-between gap-3 align-items-center">
+                <span>{{ category.name }}</span>
+                <form method="post" action="{{ url_for('household.forum_delete_category', category_id=category.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-sm btn-outline-danger" type="submit">Remove area</button></form>
+            </li>
+            {% else %}
+            <li class="list-group-item px-0">
+                {% call empty_state('No topic areas yet', 'You can create discussions in General, or add areas to help the household find them later.', 'tags') %}
+                    <span class="small text-muted">General is always available on the discussion form.</span>
+                {% endcall %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+</section>
 {% endblock %}
