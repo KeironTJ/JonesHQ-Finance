@@ -43,6 +43,21 @@ and retains paid transaction history.
 Open **Banking → Recurring Payments** to create or manage rules. The
 transaction list also links to recurring payment management.
 
+An optional **Assigned to** person or household label is copied to generated
+bank and credit-card charges. An optional **Payment type** is available for
+bank-account charges and is copied to their transactions. Editing these fields
+refreshes unpaid, unfixed linked charges; paid and manually fixed charges retain
+their details.
+If a rule has no value for either field, existing transaction values for that
+field are retained until a value is assigned on the rule.
+
+Select a payment's row or name to open its detail page. **Upcoming** lists
+unpaid linked charges dated today or later, earliest first. **History** lists
+paid charges and overdue unpaid charges, latest first, including visible paid
+charges from previous bank or card targets. These are existing linked
+transactions, not an unlimited forecast. Generation follows the rule's
+planning horizon and end date; pausing retains existing pending charges.
+
 Use **By category** to group payments by their assigned category and see each
 group's payment count and annualised current run rate. Payments without a
 category appear under **Uncategorized**. **List** returns to the default view.
@@ -88,7 +103,7 @@ payments update existing pending charges but do not generate new ones. Price
 changes are retained as dated history on the recurring payment edit page, and
 later changes supersede earlier ones from their own effective dates. Historical
 changes without a recorded reason are labeled accordingly; new changes require
-a reason. The edit and change-price pages share the same price-history
+a reason. The detail, edit and change-price pages share the same price-history
 component and stylesheet, with stacked history entries on phones and tables on
 larger screens. The change-price page also uses before-and-after forecast
 cards on phones.

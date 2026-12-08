@@ -63,6 +63,10 @@
         white-space: normal;
     }
 
+    .recurring_payment-row {
+        cursor: pointer;
+    }
+
     @media (min-width: 1200px) {
         .recurring_payments-table {
             min-width: 1040px;
@@ -132,9 +136,9 @@
                 {% endif %}
                 {% for recurring_payment in group.payments %}
                 {% set summary = summaries[recurring_payment.id] %}
-                <tr>
+                <tr class="recurring_payment-row" data-href="{{ url_for('transactions.recurring_payment_detail', id=recurring_payment.id) }}">
                     <td>
-                        <div class="recurring_payment-main">{{ recurring_payment.name }}</div>
+                        <div class="recurring_payment-main"><a href="{{ url_for('transactions.recurring_payment_detail', id=recurring_payment.id) }}" class="text-reset text-decoration-none">{{ recurring_payment.name }}</a></div>
                         <div class="recurring_payment-detail">
                             {% if recurring_payment.vendor %}{{ recurring_payment.vendor.name }}{% endif %}
                             {% if recurring_payment.category %}
@@ -241,14 +245,14 @@
         {% endif %}
         {% for recurring_payment in group.payments %}
         {% set summary = summaries[recurring_payment.id] %}
-        <article class="card">
+        <article class="card recurring_payment-row" data-href="{{ url_for('transactions.recurring_payment_detail', id=recurring_payment.id) }}">
             <div class="card-body">
                 <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
                     <div class="flex-grow-1">
                         {% if group.label %}
-                        <h3 class="h5 mb-1 text-break">{{ recurring_payment.name }}</h3>
+                        <h3 class="h5 mb-1 text-break"><a href="{{ url_for('transactions.recurring_payment_detail', id=recurring_payment.id) }}" class="text-reset text-decoration-none">{{ recurring_payment.name }}</a></h3>
                         {% else %}
-                        <h2 class="h5 mb-1 text-break">{{ recurring_payment.name }}</h2>
+                        <h2 class="h5 mb-1 text-break"><a href="{{ url_for('transactions.recurring_payment_detail', id=recurring_payment.id) }}" class="text-reset text-decoration-none">{{ recurring_payment.name }}</a></h2>
                         {% endif %}
                         {% if recurring_payment.vendor or recurring_payment.category %}
                         <div class="recurring_payment-detail">
@@ -343,4 +347,15 @@
     </div>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.querySelectorAll('.recurring_payment-row').forEach(function (row) {
+        row.addEventListener('click', function (event) {
+            if (event.target.closest('a, button, form')) return;
+            window.location.href = row.dataset.href;
+        });
+    });
+</script>
 {% endblock %}

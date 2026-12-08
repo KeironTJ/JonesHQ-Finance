@@ -35,6 +35,8 @@ class RecurringPayment(db.Model):
     credit_card_id = db.Column(db.Integer, db.ForeignKey('credit_cards.id'), nullable=True)
     category_id = db.Column(db.Integer, db.ForeignKey('categories.id'), nullable=True)
     vendor_id = db.Column(db.Integer, db.ForeignKey('vendors.id'), nullable=True)
+    assigned_to = db.Column(db.String(100), nullable=True)
+    payment_type = db.Column(db.String(50), nullable=True)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     created_at = db.Column(
         db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None)

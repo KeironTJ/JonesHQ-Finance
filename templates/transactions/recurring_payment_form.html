@@ -97,6 +97,30 @@
                         </button>
                     </div>
                 </div>
+                <div class="col-md-6">
+                    <label for="assigned_to" class="form-label">Assigned to</label>
+                    {% set selected_assignee = request.form.get('assigned_to', recurring_payment.assigned_to if recurring_payment else '') %}
+                    <select id="assigned_to" name="assigned_to" class="form-select">
+                        <option value="">Select...</option>
+                        {% if selected_assignee and selected_assignee not in assigned_people_options %}
+                        <option value="{{ selected_assignee }}" selected>{{ selected_assignee }}</option>
+                        {% endif %}
+                        {% for person_name in assigned_people_options %}
+                        <option value="{{ person_name }}" {% if selected_assignee == person_name %}selected{% endif %}>{{ person_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6" id="payment_type_group">
+                    <label for="payment_type" class="form-label">Payment type</label>
+                    {% set selected_payment_type = request.form.get('payment_type', recurring_payment.payment_type if recurring_payment else '') %}
+                    <select id="payment_type" name="payment_type" class="form-select">
+                        <option value="">Select...</option>
+                        {% for value in payment_types %}
+                        <option value="{{ value }}" {% if selected_payment_type == value %}selected{% endif %}>{{ value }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">Applies to bank account charges.</div>
+                </div>
                 <div class="col-md-4">
                     <label for="frequency" class="form-label">Frequency</label>
                     {% set selected_frequency = request.form.get('frequency', recurring_payment.frequency if recurring_payment else 'monthly') %}
@@ -167,6 +191,7 @@
     const accountSelect = document.getElementById('account_id');
     const cardSelect = document.getElementById('credit_card_id');
     const categorySelect = document.getElementById('category_id');
+    const paymentTypeSelect = document.getElementById('payment_type');
 
     function updateTargetFields() {
         const isBank = targetType.value === 'bank';
@@ -175,6 +200,8 @@
         accountSelect.required = isBank;
         cardSelect.required = !isBank;
         categorySelect.required = isBank;
+        paymentTypeSelect.disabled = !isBank;
+        document.getElementById('payment_type_group').hidden = !isBank;
     }
 
     targetType.addEventListener('change', updateTargetFields);

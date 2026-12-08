@@ -5,6 +5,40 @@ from alembic.operations import Operations
 import sqlalchemy as sa
 
 
+def test_recurring_payment_metadata_migration_preserves_existing_rules():
+    migration = import_module(
+        'migrations.versions.a7c3e91d5b20_recurring_payment_assignee_payment_type'
+    )
+    engine = sa.create_engine('sqlite://')
+    try:
+        with engine.begin() as connection:
+            connection.execute(sa.text(
+                'CREATE TABLE recurring_payments (id INTEGER PRIMARY KEY, name TEXT NOT NULL)'
+            ))
+            connection.execute(sa.text(
+                "INSERT INTO recurring_payments (id, name) VALUES (1, 'Existing rule')"
+            ))
+            with Operations.context(MigrationContext.configure(connection)):
+                migration.upgrade()
+            assert connection.execute(sa.text(
+                'SELECT name, assigned_to, payment_type FROM recurring_payments'
+            )).one() == ('Existing rule', None, None)
+
+            with Operations.context(MigrationContext.configure(connection)):
+                migration.downgrade()
+            columns = {
+                column['name']
+                for column in sa.inspect(connection).get_columns('recurring_payments')
+            }
+            assert 'assigned_to' not in columns
+            assert 'payment_type' not in columns
+            assert connection.scalar(sa.text(
+                'SELECT name FROM recurring_payments'
+            )) == 'Existing rule'
+    finally:
+        engine.dispose()
+
+
 def test_recurring_payment_rename_migration_preserves_data_and_foreign_keys():
     engine = sa.create_engine('sqlite://')
     metadata = sa.MetaData()

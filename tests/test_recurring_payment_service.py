@@ -15,6 +15,7 @@ from models.accounts import Account
 from models.categories import Category
 from models.credit_card_transactions import CreditCardTransaction
 from models.credit_cards import CreditCard
+from models.family import Family
 from models.recurring_payments import RecurringPayment, RecurringPaymentPriceChange
 from models.transactions import Transaction
 from models.users import User
@@ -56,6 +57,17 @@ def _bank_form(account, category, *, amount='12.99', end_date='', horizon='1'):
         'end_date': end_date,
         'horizon_years': horizon,
     })
+
+
+def _add_card_target(family):
+    card = CreditCard(
+        family_id=family.id, card_name='Household Card', annual_apr=Decimal('24'),
+        monthly_apr=Decimal('2'), credit_limit=Decimal('5000'),
+        current_balance=0, is_active=True,
+    )
+    db.session.add(card)
+    db.session.commit()
+    return card
 
 
 @pytest.fixture
@@ -888,3 +900,316 @@ def test_credit_card_recurring_payment_removes_only_pending_entries(
     assert CreditCardTransaction.query.filter_by(
         recurring_payment_id=recurring_payment.id, is_paid=True
     ).count() == 1
+
+
+def test_recurring_payment_assignee_and_payment_type_sync_to_transactions(
+    app, family, monkeypatch, fixed_recurring_payment_today
+):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    monkeypatch.setattr(
+        'services.finance.recurring_payment_service.PaydayService.get_period_for_date',
+        lambda value: value.strftime('%Y-%m'),
+    )
+    account, category = _add_bank_target(family)
+    form = _bank_form(account, category, end_date='2026-03-31')
+    form['start_date'] = '2026-01-31'
+    form['assigned_to'] = 'Sam'
+    form['payment_type'] = 'Direct Debit'
+    recurring_payment = RecurringPaymentService.create(form)
+    db.session.commit()
+    assert recurring_payment.assigned_to == 'Sam'
+    transactions = family_query(Transaction).filter_by(
+        recurring_payment_id=recurring_payment.id
+    ).all()
+    assert transactions
+    assert {t.assigned_to for t in transactions} == {'Sam'}
+    assert {t.payment_type for t in transactions} == {'Direct Debit'}
+    past, upcoming = RecurringPaymentService.get_schedule(recurring_payment)
+    assert len(past) + len(upcoming) == len(transactions)
+
+
+def test_recurring_payment_rejects_invalid_payment_type(app, family, monkeypatch):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    form = _bank_form(account, category)
+    form['payment_type'] = 'Bogus'
+    with pytest.raises(ValueError, match='payment type'):
+        RecurringPaymentService.create(form)
+
+
+def test_recurring_payment_rejects_an_overlong_assignee(app, family, monkeypatch):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    form = _bank_form(account, category)
+    form['assigned_to'] = 'A' * 101
+    with pytest.raises(ValueError, match='100 characters'):
+        RecurringPaymentService.create(form)
+
+
+def test_credit_card_rule_rejects_bank_payment_type(app, family, monkeypatch):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    card = _add_card_target(family)
+    form = _bank_form(account, category)
+    form['target_type'] = 'credit_card'
+    form['credit_card_id'] = str(card.id)
+    form['payment_type'] = 'Direct Debit'
+    with pytest.raises(ValueError, match='bank account'):
+        RecurringPaymentService.create(form)
+
+
+@pytest.mark.parametrize('target_type', ['bank', 'credit_card'])
+def test_unset_rule_metadata_preserves_existing_transaction_values(
+    app, family, monkeypatch, fixed_recurring_payment_today, target_type
+):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    card = _add_card_target(family)
+    form = _bank_form(account, category, end_date='2026-03-01')
+    for key, value in {
+        'target_type': target_type,
+        'credit_card_id': str(card.id),
+        'start_date': '2026-01-01',
+    }.items():
+        form[key] = value
+    recurring_payment = RecurringPaymentService.create(form)
+    model = Transaction if target_type == 'bank' else CreditCardTransaction
+    date_attr = 'transaction_date' if target_type == 'bank' else 'date'
+    entries = model.query.filter_by(recurring_payment_id=recurring_payment.id).order_by(
+        getattr(model, date_attr)
+    ).all()
+    setattr(entries[0], date_attr, date(2025, 12, 31))
+    for entry in entries[:2]:
+        entry.assigned_to = 'Existing assignee'
+        if target_type == 'bank':
+            entry.payment_type = 'Direct Debit'
+    db.session.flush()
+
+    RecurringPaymentService.sync_pending(recurring_payment)
+    form['assigned_to'] = ''
+    form['payment_type'] = ''
+    RecurringPaymentService.update(recurring_payment.id, form)
+    db.session.flush()
+
+    assert [entry.assigned_to for entry in entries[:2]] == [
+        'Existing assignee', 'Existing assignee',
+    ]
+    if target_type == 'bank':
+        assert [entry.payment_type for entry in entries[:2]] == [
+            'Direct Debit', 'Direct Debit',
+        ]
+
+
+@pytest.mark.parametrize('target_type', ['bank', 'credit_card'])
+def test_setting_and_clearing_metadata_preserves_paid_and_fixed_entries(
+    app, family, monkeypatch, fixed_recurring_payment_today, target_type
+):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    card = _add_card_target(family)
+    form = _bank_form(account, category, end_date='2026-04-01')
+    for key, value in {
+        'target_type': target_type,
+        'credit_card_id': str(card.id),
+        'start_date': '2026-01-01',
+        'assigned_to': 'Original',
+    }.items():
+        form[key] = value
+    if target_type == 'bank':
+        form['payment_type'] = 'Direct Debit'
+    recurring_payment = RecurringPaymentService.create(form)
+    model = Transaction if target_type == 'bank' else CreditCardTransaction
+    date_attr = 'transaction_date' if target_type == 'bank' else 'date'
+    entries = model.query.filter_by(recurring_payment_id=recurring_payment.id).order_by(
+        getattr(model, date_attr)
+    ).all()
+    setattr(entries[0], date_attr, date(2025, 12, 31))
+    entries[1].is_paid = True
+    entries[2].is_fixed = True
+    db.session.flush()
+
+    form['assigned_to'] = 'Updated'
+    if target_type == 'bank':
+        form['payment_type'] = 'Standing Order'
+    RecurringPaymentService.update(recurring_payment.id, form)
+    db.session.flush()
+    assert [entry.assigned_to for entry in entries] == [
+        'Updated', 'Original', 'Original', 'Updated',
+    ]
+    if target_type == 'bank':
+        assert [entry.payment_type for entry in entries] == [
+            'Standing Order', 'Direct Debit', 'Direct Debit', 'Standing Order',
+        ]
+
+    form['assigned_to'] = ''
+    form['payment_type'] = ''
+    RecurringPaymentService.update(recurring_payment.id, form)
+    db.session.flush()
+    assert [entry.assigned_to for entry in entries] == [
+        None, 'Original', 'Original', None,
+    ]
+    if target_type == 'bank':
+        assert [entry.payment_type for entry in entries] == [
+            None, 'Direct Debit', 'Direct Debit', None,
+        ]
+
+
+@pytest.mark.parametrize('initial_target', ['bank', 'credit_card'])
+def test_schedule_includes_paid_history_after_changing_target_type(
+    app, family, monkeypatch, fixed_recurring_payment_today, initial_target
+):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    card = _add_card_target(family)
+    form = _bank_form(account, category, end_date='2026-03-01')
+    for key, value in {
+        'target_type': initial_target,
+        'credit_card_id': str(card.id),
+        'start_date': '2026-01-01',
+    }.items():
+        form[key] = value
+    recurring_payment = RecurringPaymentService.create(form)
+    original_model = Transaction if initial_target == 'bank' else CreditCardTransaction
+    original_entry = original_model.query.filter_by(
+        recurring_payment_id=recurring_payment.id
+    ).first()
+    original_entry.is_paid = True
+    original_entry.amount = Decimal('-7.50')
+    db.session.flush()
+
+    form['target_type'] = 'credit_card' if initial_target == 'bank' else 'bank'
+    RecurringPaymentService.update(recurring_payment.id, form)
+    db.session.flush()
+    history, upcoming = RecurringPaymentService.get_schedule(recurring_payment)
+    assert [(entry['amount'], entry['is_paid']) for entry in history] == [
+        (Decimal('7.50'), True),
+    ]
+    assert upcoming
+
+
+def test_schedule_does_not_expose_history_on_another_users_private_account(
+    app, family, user, monkeypatch, fixed_recurring_payment_today
+):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    monkeypatch.setattr('utils.db_helpers.get_current_user_id', lambda: user.id)
+    account, category = _add_bank_target(family)
+    account.owner_id = user.id
+    card = _add_card_target(family)
+    viewer = User(email='viewer@example.com', name='Viewer', family_id=family.id)
+    viewer.set_password('TestPass1!')
+    db.session.add(viewer)
+    db.session.flush()
+    form = _bank_form(account, category, end_date='2026-03-01')
+    form['start_date'] = '2026-01-01'
+    form['credit_card_id'] = str(card.id)
+    recurring_payment = RecurringPaymentService.create(form)
+    paid = Transaction.query.filter_by(recurring_payment_id=recurring_payment.id).first()
+    paid.is_paid = True
+    db.session.flush()
+    form['target_type'] = 'credit_card'
+    RecurringPaymentService.update(recurring_payment.id, form)
+    db.session.flush()
+
+    history, _ = RecurringPaymentService.get_schedule(recurring_payment)
+    assert len(history) == 1
+    monkeypatch.setattr('utils.db_helpers.get_current_user_id', lambda: viewer.id)
+    history, upcoming = RecurringPaymentService.get_schedule(recurring_payment)
+    assert history == []
+    assert upcoming
+
+
+def test_recurring_payment_detail_renders_schedule_and_price_history(
+    app, family, user, monkeypatch, fixed_recurring_payment_today
+):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    form = _bank_form(account, category, end_date='2026-04-01')
+    for key, value in {
+        'start_date': '2026-01-01',
+        'assigned_to': 'Sam',
+        'payment_type': 'Direct Debit',
+    }.items():
+        form[key] = value
+    recurring_payment = RecurringPaymentService.create(form)
+    entries = Transaction.query.filter_by(recurring_payment_id=recurring_payment.id).order_by(
+        Transaction.transaction_date
+    ).all()
+    entries[0].transaction_date = date(2025, 12, 30)
+    entries[0].is_paid = True
+    entries[1].transaction_date = date(2025, 12, 31)
+    entries[2].transaction_date = date(2026, 1, 1)
+    entries[3].is_fixed = True
+    db.session.add(RecurringPaymentPriceChange(
+        family_id=family.id, recurring_payment_id=recurring_payment.id,
+        amount=Decimal('-15.00'), effective_date=date(2027, 1, 1),
+        note='Price increase',
+    ))
+    db.session.commit()
+
+    history, upcoming = RecurringPaymentService.get_schedule(recurring_payment)
+    assert [(entry['date'], entry['is_paid']) for entry in history] == [
+        (date(2025, 12, 31), False),
+        (date(2025, 12, 30), True),
+    ]
+    assert [(entry['date'], entry['is_fixed']) for entry in upcoming] == [
+        (date(2026, 1, 1), False),
+        (date(2026, 4, 1), True),
+    ]
+    client = app.test_client()
+    login_client(client, user.id)
+    response = client.get(
+        f'/finance/transactions/recurring-payments/{recurring_payment.id}'
+    )
+    assert response.status_code == 200
+    assert b'Upcoming (2)' in response.data
+    assert b'History (2)' in response.data
+    assert b'30 Dec 2025' in response.data
+    assert b'31 Dec 2025' in response.data
+    assert b'Paid' in response.data and b'Unpaid' in response.data
+    assert b'Fixed' in response.data
+    assert b'Sam' in response.data and b'Direct Debit' in response.data
+    assert b'Price increase' in response.data
+
+
+def test_recurring_payment_detail_rejects_other_household(app, family, user, monkeypatch):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    other_family = Family(name='Other household')
+    db.session.add(other_family)
+    db.session.flush()
+    other_account = Account(
+        family_id=other_family.id, name='Other account', account_type='Joint',
+        balance=Decimal('0'), is_active=True,
+    )
+    db.session.add(other_account)
+    db.session.flush()
+    recurring_payment = RecurringPayment(
+        family_id=other_family.id, name='Other payment', amount=Decimal('-10'),
+        frequency='monthly', start_date=date.today(), horizon_years=1,
+        account_id=other_account.id,
+    )
+    db.session.add(recurring_payment)
+    db.session.commit()
+    client = app.test_client()
+    login_client(client, user.id)
+    response = client.get(
+        f'/finance/transactions/recurring-payments/{recurring_payment.id}'
+    )
+    assert response.status_code == 404
+
+
+def test_edit_form_preserves_an_assignee_no_longer_in_the_options(
+    app, family, user, monkeypatch
+):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    form = _bank_form(account, category)
+    form['assigned_to'] = 'Former label'
+    recurring_payment = RecurringPaymentService.create(form)
+    db.session.commit()
+    client = app.test_client()
+    login_client(client, user.id)
+    response = client.get(
+        f'/finance/transactions/recurring-payments/{recurring_payment.id}/edit'
+    )
+    assert response.status_code == 200
+    assert b'value="Former label" selected' in response.data

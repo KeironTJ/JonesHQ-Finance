@@ -25,6 +25,9 @@ class RecurringPaymentService:
         'quarterly': relativedelta(months=3),
         'yearly': relativedelta(years=1),
     }
+    PAYMENT_TYPES = (
+        'Transfer', 'Direct Debit', 'Card Payment', 'BACS', 'Standing Order', 'Cash',
+    )
     ANNUAL_OCCURRENCES = {
         'weekly': 52,
         '4weekly': 13,
@@ -98,6 +101,37 @@ class RecurringPaymentService:
                 and abs(latest_paid.amount) != abs(current_amount)
             ),
         }
+
+    @staticmethod
+    def get_schedule(recurring_payment):
+        """Return (past, upcoming) occurrences: newest-first and soonest-first."""
+        bank_rows = family_query(Transaction).filter_by(
+            recurring_payment_id=recurring_payment.id
+        ).all()
+        card_rows = family_query(CreditCardTransaction).filter_by(
+            recurring_payment_id=recurring_payment.id
+        ).all()
+        rows = [(transaction, transaction.transaction_date) for transaction in bank_rows]
+        rows.extend((transaction, transaction.date) for transaction in card_rows)
+        today = date.today()
+        entries = [
+            {
+                'date': transaction_date,
+                'amount': abs(transaction.amount),
+                'is_paid': bool(transaction.is_paid),
+                'is_fixed': bool(transaction.is_fixed),
+            }
+            for transaction, transaction_date in rows
+        ]
+        past = sorted(
+            (e for e in entries if e['is_paid'] or e['date'] < today),
+            key=lambda e: e['date'], reverse=True,
+        )
+        upcoming = sorted(
+            (e for e in entries if not e['is_paid'] and e['date'] >= today),
+            key=lambda e: e['date'],
+        )
+        return past, upcoming
 
     @staticmethod
     def _amount_for_date(
@@ -350,8 +384,19 @@ class RecurringPaymentService:
         if vendor_id and not vendor:
             raise ValueError('Select a valid vendor')
 
+        assigned_to = (data.get('assigned_to') or '').strip() or None
+        if assigned_to and len(assigned_to) > 100:
+            raise ValueError('Assigned to must be no more than 100 characters')
+        payment_type = (data.get('payment_type') or '').strip() or None
+        if payment_type and card:
+            raise ValueError('Payment type is only available for bank account charges')
+        if payment_type and payment_type not in RecurringPaymentService.PAYMENT_TYPES:
+            raise ValueError('Select a valid payment type')
+
         return {
             'name': name,
+            'assigned_to': assigned_to,
+            'payment_type': payment_type,
             'amount': -amount,
             'frequency': frequency,
             'weekend_adjustment': weekend_adjustment,
@@ -370,6 +415,8 @@ class RecurringPaymentService:
         recurring_payment = RecurringPayment(
             family_id=db_helpers.get_family_id(),
             name=values['name'],
+            assigned_to=values['assigned_to'],
+            payment_type=values['payment_type'],
             amount=values['amount'],
             frequency=values['frequency'],
             weekend_adjustment=values['weekend_adjustment'],
@@ -390,6 +437,12 @@ class RecurringPaymentService:
     def update(recurring_payment_id, data):
         recurring_payment = family_get_or_404(RecurringPayment, recurring_payment_id)
         values = RecurringPaymentService._parse_data(data)
+        values['clear_assigned_to'] = (
+            recurring_payment.assigned_to is not None and values['assigned_to'] is None
+        )
+        values['clear_payment_type'] = (
+            recurring_payment.payment_type is not None and values['payment_type'] is None
+        )
         values['amount'] = recurring_payment.amount
         new_account_id = values['account'].id if values['account'] else None
         new_card_id = values['credit_card'].id if values['credit_card'] else None
@@ -399,6 +452,8 @@ class RecurringPaymentService:
         ):
             RecurringPaymentService._remove_pending(recurring_payment)
         recurring_payment.name = values['name']
+        recurring_payment.assigned_to = values['assigned_to']
+        recurring_payment.payment_type = values['payment_type']
         recurring_payment.amount = values['amount']
         recurring_payment.frequency = values['frequency']
         recurring_payment.weekend_adjustment = values['weekend_adjustment']
@@ -480,6 +535,16 @@ class RecurringPaymentService:
             CreditCardStatementService.refresh_after_changes([recurring_payment.credit_card_id])
 
     @staticmethod
+    def _sync_transaction_metadata(transaction, recurring_payment, values):
+        # An unset rule must not erase metadata entered on existing transactions.
+        if recurring_payment.assigned_to is not None or values.get('clear_assigned_to'):
+            transaction.assigned_to = recurring_payment.assigned_to
+        if isinstance(transaction, Transaction) and (
+            recurring_payment.payment_type is not None or values.get('clear_payment_type')
+        ):
+            transaction.payment_type = recurring_payment.payment_type
+
+    @staticmethod
     def _sync_bank_transactions(
         recurring_payment, transactions, values, today, create_missing
     ):
@@ -502,6 +567,9 @@ class RecurringPaymentService:
                     transaction.category_id = recurring_payment.category_id
                     transaction.vendor_id = recurring_payment.vendor_id
                     transaction.description = recurring_payment.name
+                    RecurringPaymentService._sync_transaction_metadata(
+                        transaction, recurring_payment, values
+                    )
                     transaction.amount = RecurringPaymentService._amount_for_date(
                         recurring_payment, transaction.transaction_date
                     )
@@ -542,6 +610,9 @@ class RecurringPaymentService:
             transaction.category_id = recurring_payment.category_id
             transaction.vendor_id = recurring_payment.vendor_id
             transaction.description = recurring_payment.name
+            RecurringPaymentService._sync_transaction_metadata(
+                transaction, recurring_payment, values
+            )
             transaction.amount = RecurringPaymentService._amount_for_date(
                 recurring_payment, transaction_date
             )
@@ -585,6 +656,9 @@ class RecurringPaymentService:
                     transaction.head_budget = category.head_budget if category else None
                     transaction.sub_budget = category.sub_budget if category else None
                     transaction.item = recurring_payment.name
+                    RecurringPaymentService._sync_transaction_metadata(
+                        transaction, recurring_payment, values
+                    )
                     transaction.amount = RecurringPaymentService._amount_for_date(
                         recurring_payment, transaction.date
                     )
@@ -636,6 +710,9 @@ class RecurringPaymentService:
             transaction.head_budget = category.head_budget if category else None
             transaction.sub_budget = category.sub_budget if category else None
             transaction.item = recurring_payment.name
+            RecurringPaymentService._sync_transaction_metadata(
+                transaction, recurring_payment, values
+            )
             transaction.vendor_id = vendor.id if vendor else None
             transaction.amount = RecurringPaymentService._amount_for_date(
                 recurring_payment, transaction_date

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}{{ recurring_payment.name }} - Recurring Payment - Family HQ{% endblock %}
+
+{% block content %}
+<div class="container py-3" style="max-width: 960px;">
+    <header class="page-header d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h1>{{ recurring_payment.name }}</h1>
+            <p class="page-subtitle mb-0">
+                <span class="badge {{ 'text-bg-success' if recurring_payment.is_active else 'text-bg-secondary' }}">
+                    {{ 'Active' if recurring_payment.is_active else 'Paused' }}
+                </span>
+                {{ recurring_payment.target_name }}
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('transactions.recurring_payments') }}" class="btn btn-outline-secondary">Back</a>
+            <a href="{{ url_for('transactions.change_recurring_payment_price', id=recurring_payment.id) }}" class="btn btn-outline-success">Change price</a>
+            <a href="{{ url_for('transactions.edit_recurring_payment', id=recurring_payment.id) }}" class="btn btn-primary">Edit</a>
+        </div>
+    </header>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <div class="text-body-secondary small">Amount</div>
+                    <div class="fw-semibold">£{{ "%.2f"|format(summary.current_amount) }}</div>
+                    <div class="text-body-secondary small">£{{ "%.2f"|format(summary.annual_cost) }} / year</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-body-secondary small">Schedule</div>
+                    <div class="fw-semibold">{{ recurring_payment.frequency|replace('4weekly', 'every 4 weeks')|title }}</div>
+                    <div class="text-body-secondary small">
+                        From {{ recurring_payment.start_date.strftime('%d %b %Y') }}
+                        {% if recurring_payment.end_date %} · Ends {{ recurring_payment.end_date.strftime('%d %b %Y') }}{% endif %}
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-body-secondary small">Assigned to</div>
+                    <div class="fw-semibold">{{ recurring_payment.assigned_to or '—' }}</div>
+                    {% if recurring_payment.account_id %}
+                    <div class="text-body-secondary small">{{ recurring_payment.payment_type or 'No payment type' }}</div>
+                    {% endif %}
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="text-body-secondary small">Category / vendor</div>
+                    <div class="fw-semibold">
+                        {% if recurring_payment.category %}{{ recurring_payment.category.head_budget }} — {{ recurring_payment.category.sub_budget }}{% else %}—{% endif %}
+                    </div>
+                    <div class="text-body-secondary small">{{ recurring_payment.vendor.name if recurring_payment.vendor else 'No vendor' }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header">Upcoming ({{ upcoming_schedule|length }})</div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Date</th><th class="text-end">Amount</th></tr></thead>
+                        <tbody>
+                            {% for entry in upcoming_schedule %}
+                            <tr>
+                                <td>{{ entry.date.strftime('%a %d %b %Y') }}{% if entry.is_fixed %} <span class="badge text-bg-info">Fixed</span>{% endif %}</td>
+                                <td class="text-end">£{{ "%.2f"|format(entry.amount) }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="2" class="text-body-secondary">No upcoming schedules.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header">History ({{ past_schedule|length }})</div>
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0">
+                        <thead><tr><th>Date</th><th>Status</th><th class="text-end">Amount</th></tr></thead>
+                        <tbody>
+                            {% for entry in past_schedule %}
+                            <tr>
+                                <td>{{ entry.date.strftime('%a %d %b %Y') }}</td>
+                                <td>
+                                    <span class="badge {{ 'text-bg-success' if entry.is_paid else 'text-bg-warning' }}">
+                                        {{ 'Paid' if entry.is_paid else 'Unpaid' }}
+                                    </span>
+                                </td>
+                                <td class="text-end">£{{ "%.2f"|format(entry.amount) }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="3" class="text-body-secondary">No history yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-4">
+        {% include 'transactions/_recurring_payment_price_history.html' %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/recurring_payment_price_history.css') }}">
+{% endblock %}

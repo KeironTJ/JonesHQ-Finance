@@ -57,6 +57,8 @@ def _recurring_payment_form_options():
             Category.head_budget, Category.sub_budget
         ).all(),
         'vendors': family_query(Vendor).filter_by(is_active=True).order_by(Vendor.name).all(),
+        'assigned_people_options': get_assigned_people_options(),
+        'payment_types': RecurringPaymentService.PAYMENT_TYPES,
     }
 
 
@@ -155,6 +157,26 @@ def create_recurring_payment():
         target_type='bank',
         today=date.today(),
         **_recurring_payment_form_options(),
+    )
+
+
+@transactions_bp.route('/transactions/recurring-payments/<int:id>')
+def recurring_payment_detail(id):
+    recurring_payment = family_get_or_404(RecurringPayment, id)
+    past, upcoming = RecurringPaymentService.get_schedule(recurring_payment)
+    return render_template(
+        'transactions/recurring_payment_detail.html',
+        recurring_payment=recurring_payment,
+        summary=RecurringPaymentService.get_summary(recurring_payment),
+        past_schedule=past,
+        today=date.today(),
+        upcoming_schedule=upcoming,
+        price_history=family_query(RecurringPaymentPriceChange).filter_by(
+            recurring_payment_id=recurring_payment.id
+        ).order_by(
+            RecurringPaymentPriceChange.effective_date,
+            RecurringPaymentPriceChange.id,
+        ).all(),
     )
 
 

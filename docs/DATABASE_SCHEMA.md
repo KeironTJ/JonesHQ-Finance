@@ -608,6 +608,8 @@ Managed recurring bank-account or credit-card charges
 - `weekend_adjustment`: `none` (default), `next`, or `previous`; working-day adjustments exclude weekends and England & Wales bank holidays
 - `horizon_years`: Per-recurring-payment forecast limit (1–5 years)
 - `category_id`, `vendor_id`: Optional classification (category required for bank entries)
+- `assigned_to`: Optional person or household label copied to generated bank and credit-card charges
+- `payment_type`: Optional payment type copied to generated bank transactions
 - `is_active`: Whether pending entries continue to be maintained
 
 Generated pending entries reference the recurring payment from
