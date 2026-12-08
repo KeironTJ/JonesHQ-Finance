@@ -816,21 +816,27 @@ def test_recurring_payments_can_be_grouped_by_category(
 
     client = app.test_client()
     login_client(client, user.id)
-    list_response = client.get('/finance/transactions/recurring-payments')
-    assert list_response.status_code == 200
-    assert b'By category' in list_response.data
-    assert b'at current rates' not in list_response.data
-
+    default_response = client.get('/finance/transactions/recurring-payments')
     grouped_response = client.get(
         '/finance/transactions/recurring-payments?group_by=category'
     )
-    assert grouped_response.status_code == 200
-    assert b'Entertainment \xe2\x80\x94 Streaming' in grouped_response.data
-    assert b'Uncategorized' in grouped_response.data
-    assert grouped_response.data.count(b'2 payments') == 2
-    assert grouped_response.data.count(b'\xc2\xa3204.00 / year at current rates') == 2
-    assert grouped_response.data.count(b'1 payment') == 2
-    assert grouped_response.data.count(b'\xc2\xa336.00 / year at current rates') == 2
+    for response in (default_response, grouped_response):
+        assert response.status_code == 200
+        assert b'Entertainment \xe2\x80\x94 Streaming' in response.data
+        assert b'Uncategorized' in response.data
+        assert response.data.count(b'2 payments') == 2
+        assert response.data.count(b'\xc2\xa3204.00 / year at current rates') == 2
+        assert response.data.count(b'1 payment') == 2
+        assert response.data.count(b'\xc2\xa336.00 / year at current rates') == 2
+        assert b'data-bs-toggle="tooltip"' in response.data
+        assert b'aria-label="About recurring payment forecasts"' in response.data
+        assert b'class="alert alert-info"' not in response.data
+        assert b'group_by=list' in response.data
+
+    list_response = client.get('/finance/transactions/recurring-payments?group_by=list')
+    assert list_response.status_code == 200
+    assert b'By category' in list_response.data
+    assert b'at current rates' not in list_response.data
 
 
 def test_credit_card_recurring_payment_removes_only_pending_entries(

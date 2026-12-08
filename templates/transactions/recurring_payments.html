@@ -79,7 +79,15 @@
 <div class="container-fluid py-3">
     <header class="page-header d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
-            <h1><i class="bi bi-arrow-repeat"></i> Recurring Payments</h1>
+            <h1>
+                <i class="bi bi-arrow-repeat"></i> Recurring Payments
+                <button type="button" class="btn btn-link p-0 text-body-secondary align-middle"
+                        data-bs-toggle="tooltip"
+                        title="Each recurring payment generates pending entries up to its own 1–5 year planning horizon. Set an end date to stop sooner. Editing or cancelling never changes paid transactions."
+                        aria-label="About recurring payment forecasts">
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                </button>
+            </h1>
             <p class="page-subtitle mb-0">
                 Manage recurring charges and keep a bounded forecast of pending transactions.
             </p>
@@ -89,15 +97,10 @@
         </a>
     </header>
 
-    <div class="alert alert-info" role="note">
-        Each recurring payment generates pending entries up to its own 1–5 year planning horizon.
-        Set an end date to stop sooner. Editing or cancelling never changes paid transactions.
-    </div>
-
     {% if recurring_payments %}
     <nav class="d-flex justify-content-end mb-3" aria-label="Recurring payment display">
         <div class="btn-group" role="group" aria-label="Choose recurring payment view">
-            <a href="{{ url_for('transactions.recurring_payments') }}"
+            <a href="{{ url_for('transactions.recurring_payments', group_by='list') }}"
                class="btn btn-sm {{ 'btn-primary' if not group_by_category else 'btn-outline-primary' }}"
                {% if not group_by_category %}aria-current="page"{% endif %}>List</a>
             <a href="{{ url_for('transactions.recurring_payments', group_by='category') }}"
@@ -351,6 +354,10 @@
 
 {% block extra_js %}
 <script>
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (element) {
+        new bootstrap.Tooltip(element);
+    });
+
     document.querySelectorAll('.recurring_payment-row').forEach(function (row) {
         row.addEventListener('click', function (event) {
             if (event.target.closest('a, button, form')) return;

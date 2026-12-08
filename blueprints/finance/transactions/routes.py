@@ -86,7 +86,7 @@ def recurring_payments():
         recurring_payment.id: RecurringPaymentService.get_summary(recurring_payment)
         for recurring_payment in recurring_payments
     }
-    group_by_category = request.args.get('group_by') == 'category'
+    group_by_category = request.args.get('group_by', 'category') == 'category'
     if group_by_category:
         groups_by_category = {}
         for recurring_payment in recurring_payments:

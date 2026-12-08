@@ -58,9 +58,11 @@ charges from previous bank or card targets. These are existing linked
 transactions, not an unlimited forecast. Generation follows the rule's
 planning horizon and end date; pausing retains existing pending charges.
 
-Use **By category** to group payments by their assigned category and see each
-group's payment count and annualised current run rate. Payments without a
-category appear under **Uncategorized**. **List** returns to the default view.
+The default **By category** view groups payments by their assigned category and
+shows each group's payment count and annualised current run rate. Payments
+without a category appear under **Uncategorized**. Choose **List** for an
+ungrouped view. The information icon beside the page title shows planning
+horizon guidance as a tooltip on hover or keyboard focus.
 
 Use **New** beside the vendor selector to quick-add and select a vendor without
 leaving the recurring payment form or losing entered details.
