@@ -220,20 +220,19 @@ class RecurringPaymentService:
             transactions = family_query(Transaction).filter_by(
                 recurring_payment_id=recurring_payment.id
             ).all()
-            date_attribute = 'transaction_date'
         else:
             transactions = family_query(CreditCardTransaction).filter_by(
                 recurring_payment_id=recurring_payment.id
             ).all()
-            date_attribute = 'date'
 
+        occurrence_date = RecurringPaymentService._occurrence_date
         paid_or_fixed_dates = {
-            getattr(transaction, date_attribute)
+            occurrence_date(transaction)
             for transaction in transactions
             if transaction.is_paid or transaction.is_fixed
         }
         pending_by_date = {
-            getattr(transaction, date_attribute): transaction
+            occurrence_date(transaction): transaction
             for transaction in transactions
             if not transaction.is_paid and not transaction.is_fixed
         }
@@ -545,11 +544,20 @@ class RecurringPaymentService:
             transaction.payment_type = recurring_payment.payment_type
 
     @staticmethod
+    def _occurrence_date(transaction):
+        if transaction.recurring_occurrence_date:
+            return transaction.recurring_occurrence_date
+        if isinstance(transaction, Transaction):
+            return transaction.transaction_date
+        return transaction.date
+
+    @staticmethod
     def _sync_bank_transactions(
         recurring_payment, transactions, values, today, create_missing
     ):
+        occurrence_date = RecurringPaymentService._occurrence_date
         paid_dates = {
-            transaction.transaction_date
+            occurrence_date(transaction)
             for transaction in family_query(Transaction).filter_by(
                 recurring_payment_id=recurring_payment.id,
                 account_id=recurring_payment.account_id,
@@ -562,7 +570,8 @@ class RecurringPaymentService:
         ))
         pending_by_date = {}
         for transaction in transactions:
-            if transaction.transaction_date < today:
+            scheduled_date = occurrence_date(transaction)
+            if scheduled_date < today:
                 if not transaction.is_fixed:
                     transaction.category_id = recurring_payment.category_id
                     transaction.vendor_id = recurring_payment.vendor_id
@@ -571,26 +580,26 @@ class RecurringPaymentService:
                         transaction, recurring_payment, values
                     )
                     transaction.amount = RecurringPaymentService._amount_for_date(
-                        recurring_payment, transaction.transaction_date
+                        recurring_payment, scheduled_date
                     )
                 continue
-            if transaction.transaction_date in pending_by_date:
+            if scheduled_date in pending_by_date:
                 if transaction.is_fixed:
-                    current = pending_by_date[transaction.transaction_date]
+                    current = pending_by_date[scheduled_date]
                     if not current.is_fixed:
                         db.session.delete(current)
-                        pending_by_date[transaction.transaction_date] = transaction
+                        pending_by_date[scheduled_date] = transaction
                 else:
                     db.session.delete(transaction)
             else:
-                pending_by_date[transaction.transaction_date] = transaction
+                pending_by_date[scheduled_date] = transaction
 
-        for transaction_date in set(pending_by_date) - dates:
-            if not pending_by_date[transaction_date].is_fixed:
-                db.session.delete(pending_by_date[transaction_date])
+        for scheduled_date in set(pending_by_date) - dates:
+            if not pending_by_date[scheduled_date].is_fixed:
+                db.session.delete(pending_by_date[scheduled_date])
 
-        for transaction_date in sorted(dates - paid_dates):
-            transaction = pending_by_date.get(transaction_date)
+        for scheduled_date in sorted(dates - paid_dates):
+            transaction = pending_by_date.get(scheduled_date)
             if transaction is None:
                 if not create_missing:
                     continue
@@ -598,14 +607,15 @@ class RecurringPaymentService:
                     family_id=recurring_payment.family_id,
                     recurring_payment_id=recurring_payment.id,
                     account_id=recurring_payment.account_id,
-                    transaction_date=transaction_date,
+                    transaction_date=scheduled_date,
                     amount=RecurringPaymentService._amount_for_date(
-                        recurring_payment, transaction_date
+                        recurring_payment, scheduled_date
                     ),
                     is_paid=False,
                 )
                 db.session.add(transaction)
-            elif transaction.is_fixed:
+            transaction.recurring_occurrence_date = scheduled_date
+            if transaction.is_fixed:
                 continue
             transaction.category_id = recurring_payment.category_id
             transaction.vendor_id = recurring_payment.vendor_id
@@ -614,24 +624,25 @@ class RecurringPaymentService:
                 transaction, recurring_payment, values
             )
             transaction.amount = RecurringPaymentService._amount_for_date(
-                recurring_payment, transaction_date
+                recurring_payment, scheduled_date
             )
             transaction.is_paid = False
-            transaction.year_month = transaction_date.strftime('%Y-%m')
+            # Derived fields follow the actual (possibly user-moved) date.
+            actual_date = transaction.transaction_date
+            transaction.year_month = actual_date.strftime('%Y-%m')
             transaction.week_year = (
-                f'{transaction_date.isocalendar()[1]:02d}-{transaction_date.year}'
+                f'{actual_date.isocalendar()[1]:02d}-{actual_date.year}'
             )
-            transaction.day_name = transaction_date.strftime('%a')
-            transaction.payday_period = PaydayService.get_period_for_date(
-                transaction_date
-            )
+            transaction.day_name = actual_date.strftime('%a')
+            transaction.payday_period = PaydayService.get_period_for_date(actual_date)
 
     @staticmethod
     def _sync_card_transactions(
         recurring_payment, transactions, values, today, create_missing
     ):
+        occurrence_date = RecurringPaymentService._occurrence_date
         paid_dates = {
-            transaction.date
+            occurrence_date(transaction)
             for transaction in family_query(CreditCardTransaction).filter_by(
                 recurring_payment_id=recurring_payment.id,
                 credit_card_id=recurring_payment.credit_card_id,
@@ -647,7 +658,8 @@ class RecurringPaymentService:
         ))
         pending_by_date = {}
         for transaction in transactions:
-            if transaction.date < today:
+            scheduled_date = occurrence_date(transaction)
+            if scheduled_date < today:
                 if not transaction.is_fixed:
                     category = values['category']
                     vendor = values['vendor']
@@ -660,28 +672,28 @@ class RecurringPaymentService:
                         transaction, recurring_payment, values
                     )
                     transaction.amount = RecurringPaymentService._amount_for_date(
-                        recurring_payment, transaction.date
+                        recurring_payment, scheduled_date
                     )
                 continue
-            if transaction.date in pending_by_date:
+            if scheduled_date in pending_by_date:
                 if transaction.is_fixed:
-                    current = pending_by_date[transaction.date]
+                    current = pending_by_date[scheduled_date]
                     if not current.is_fixed:
                         db.session.delete(current)
-                        pending_by_date[transaction.date] = transaction
+                        pending_by_date[scheduled_date] = transaction
                 else:
                     db.session.delete(transaction)
             else:
-                pending_by_date[transaction.date] = transaction
+                pending_by_date[scheduled_date] = transaction
 
-        for transaction_date in set(pending_by_date) - dates:
-            if not pending_by_date[transaction_date].is_fixed:
-                db.session.delete(pending_by_date[transaction_date])
+        for scheduled_date in set(pending_by_date) - dates:
+            if not pending_by_date[scheduled_date].is_fixed:
+                db.session.delete(pending_by_date[scheduled_date])
 
         category = values['category']
         vendor = values['vendor']
-        for transaction_date in sorted(dates - paid_dates):
-            transaction = pending_by_date.get(transaction_date)
+        for scheduled_date in sorted(dates - paid_dates):
+            transaction = pending_by_date.get(scheduled_date)
             if transaction is None:
                 if not create_missing:
                     continue
@@ -689,24 +701,26 @@ class RecurringPaymentService:
                     family_id=recurring_payment.family_id,
                     recurring_payment_id=recurring_payment.id,
                     credit_card_id=recurring_payment.credit_card_id,
-                    date=transaction_date,
+                    date=scheduled_date,
                     amount=RecurringPaymentService._amount_for_date(
-                        recurring_payment, transaction_date
+                        recurring_payment, scheduled_date
                     ),
                     transaction_type='Purchase',
                     is_paid=False,
                 )
                 db.session.add(transaction)
-            elif transaction.is_fixed:
+            transaction.recurring_occurrence_date = scheduled_date
+            if transaction.is_fixed:
                 continue
             transaction.category_id = recurring_payment.category_id
             transaction.vendor_id = recurring_payment.vendor_id
-            transaction.date = transaction_date
-            transaction.day_name = transaction_date.strftime('%A')
+            # Derived fields follow the actual (possibly user-moved) date.
+            actual_date = transaction.date
+            transaction.day_name = actual_date.strftime('%A')
             transaction.week = (
-                f'{transaction_date.isocalendar()[1]:02d}-{transaction_date.year}'
+                f'{actual_date.isocalendar()[1]:02d}-{actual_date.year}'
             )
-            transaction.month = transaction_date.strftime('%Y-%m')
+            transaction.month = actual_date.strftime('%Y-%m')
             transaction.head_budget = category.head_budget if category else None
             transaction.sub_budget = category.sub_budget if category else None
             transaction.item = recurring_payment.name
@@ -715,7 +729,7 @@ class RecurringPaymentService:
             )
             transaction.vendor_id = vendor.id if vendor else None
             transaction.amount = RecurringPaymentService._amount_for_date(
-                recurring_payment, transaction_date
+                recurring_payment, scheduled_date
             )
             transaction.transaction_type = 'Purchase'
             transaction.is_paid = False

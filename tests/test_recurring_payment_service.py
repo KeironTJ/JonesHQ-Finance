@@ -1219,3 +1219,62 @@ def test_edit_form_preserves_an_assignee_no_longer_in_the_options(
     )
     assert response.status_code == 200
     assert b'value="Former label" selected' in response.data
+
+@pytest.mark.parametrize('target_type', ['bank', 'credit_card'])
+@pytest.mark.parametrize('mark_paid', [False, True])
+def test_moving_a_generated_occurrence_does_not_duplicate_it(
+    app, family, monkeypatch, fixed_recurring_payment_today, target_type, mark_paid
+):
+    from services.finance.credit_card_service import CreditCardService
+    from services.finance.transaction_service import TransactionService
+
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account, category = _add_bank_target(family)
+    card = _add_card_target(family)
+    form = _bank_form(account, category, end_date='2026-03-31')
+    for key, value in {
+        'start_date': '2026-01-31', 'target_type': target_type,
+        'credit_card_id': str(card.id),
+    }.items():
+        form[key] = value
+    recurring_payment = RecurringPaymentService.create(form)
+    db.session.commit()
+    model = Transaction if target_type == 'bank' else CreditCardTransaction
+    date_attr = 'transaction_date' if target_type == 'bank' else 'date'
+    entry = model.query.filter_by(recurring_payment_id=recurring_payment.id).order_by(
+        getattr(model, date_attr)
+    ).first()
+    assert getattr(entry, date_attr) == date(2026, 1, 31)
+
+    if target_type == 'bank':
+        TransactionService.update_transaction(entry.id, {
+            'account_id': str(account.id), 'category_id': str(category.id),
+            'amount': str(entry.amount), 'transaction_date': '2026-02-03',
+            'description': entry.description, 'item': '',
+            'is_paid': '1' if mark_paid else '',
+        })
+    else:
+        CreditCardService.update_transaction(entry.id, {
+            'txn_date': '2026-02-03', 'txn_type': 'Purchase',
+            'txn_item': entry.item, 'txn_amount': str(entry.amount),
+            'txn_paid': '1' if mark_paid else '',
+        })
+    db.session.commit()
+    for _ in range(2):
+        RecurringPaymentService.sync_pending(
+            recurring_payment, today=fixed_recurring_payment_today
+        )
+        db.session.commit()
+
+    entries = model.query.filter_by(recurring_payment_id=recurring_payment.id).order_by(
+        getattr(model, date_attr)
+    ).all()
+    assert [getattr(row, date_attr) for row in entries] == [
+        date(2026, 2, 3), date(2026, 2, 28), date(2026, 3, 31),
+    ]
+    assert entries[0].id == entry.id
+    assert bool(entries[0].is_paid) is mark_paid
+    if target_type == 'bank':
+        assert entries[0].year_month == '2026-02'
+    else:
+        assert entries[0].month == '2026-02'

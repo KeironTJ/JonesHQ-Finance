@@ -32,6 +32,8 @@ class Transaction(db.Model):
         nullable=True,
         index=True,
     )
+    # Scheduled date this row fulfils, so moving the row doesn't orphan its occurrence.
+    recurring_occurrence_date = db.Column(db.Date, nullable=True)
     
     # Computed fields for reporting
     year_month = db.Column(db.String(7))  # 2026-01

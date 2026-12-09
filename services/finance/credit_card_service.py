@@ -264,6 +264,8 @@ class CreditCardService:
     def update_transaction(transaction_id, data):
         transaction = family_get_or_404(CreditCardTransaction, transaction_id)
         if data.get('txn_date'):
+            if transaction.recurring_payment_id and not transaction.recurring_occurrence_date:
+                transaction.recurring_occurrence_date = transaction.date
             transaction.date = datetime.strptime(
                 data['txn_date'], '%Y-%m-%d'
             ).date()

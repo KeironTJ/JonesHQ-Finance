@@ -58,6 +58,8 @@ class CreditCardTransaction(db.Model):
         nullable=True,
         index=True,
     )
+    # Scheduled date this row fulfils, so moving the row doesn't orphan its occurrence.
+    recurring_occurrence_date = db.Column(db.Date, nullable=True)
     
     # Audit Fields
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))

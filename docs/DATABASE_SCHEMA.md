@@ -253,6 +253,7 @@ Main transaction table combining data from JOINTACCOUNT and SECONDBANKACCOUNT sh
 - `credit_card_id`, `loan_id`: Optional related finance records
 - `linked_transaction_id`: Paired account-to-account transfer
 - `recurring_payment_id`: Source recurring payment, if generated
+- `recurring_occurrence_date`: Scheduled date the generated row fulfils; stays fixed if the user moves the row's date
 - `claim_group`, `reimbursement_group_id`: Expense reimbursement tracking
 - `payday_period`: Assigned payday period
 - `year_month`: For reporting (2026-01)
@@ -307,6 +308,7 @@ From your CREDIT CARD TRANSACTIONS sheet
 - `bank_transaction_id`: Linked bank-side payment, when applicable
 - `statement_id`, `linked_cc_transaction_id`: Statement and paired balance-transfer links
 - `recurring_payment_id`: Source recurring payment for generated card charges
+- `recurring_occurrence_date`: Scheduled date the generated charge fulfils; stays fixed if the user moves the charge's date
 - `is_paid`, `is_fixed`: Reconciliation and regeneration controls
 - `applied_apr`, `is_promotional_rate`: Interest audit fields
 
@@ -615,7 +617,9 @@ Managed recurring bank-account or credit-card charges
 Generated pending entries reference the recurring payment from
 `transactions.recurring_payment_id` or
 `credit_card_transactions.recurring_payment_id`. Paid entries are retained when a
-recurring payment changes or is cancelled.
+recurring payment changes or is cancelled. Entries are matched to schedule
+occurrences by `recurring_occurrence_date`, so moving an entry's date never
+causes the original occurrence to be regenerated.
 
 ### 23. **RecurringPaymentPriceChange** (recurring_payments.py)
 Dated charge amounts for upgrades, downgrades, discounts and price increases

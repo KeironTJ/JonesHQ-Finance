@@ -246,6 +246,8 @@ class TransactionService:
         transaction.category_id = category_id
         transaction.vendor_id = vendor_id
         transaction.amount = float(data.get('amount'))
+        if transaction.recurring_payment_id and not transaction.recurring_occurrence_date:
+            transaction.recurring_occurrence_date = transaction.transaction_date
         transaction.transaction_date = datetime.strptime(
             data.get('transaction_date'), '%Y-%m-%d'
         ).date()
