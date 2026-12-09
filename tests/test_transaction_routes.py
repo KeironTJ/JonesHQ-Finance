@@ -101,7 +101,10 @@ def test_transaction_row_actions_omit_lock_control(app, family, user, is_paid):
 
 
 @pytest.mark.parametrize('script_name', ['', '/mounted'])
-def test_transaction_modal_actions_use_registered_urls(app, family, user, script_name):
+@pytest.mark.parametrize('item_value', [None, 'None'])
+def test_transaction_modal_actions_use_registered_urls(
+    app, family, user, script_name, item_value
+):
     account = Account(family_id=family.id, name='Current', account_type='Joint', balance=0, is_active=True)
     category = Category(family_id=family.id, name='General', category_type='expense')
     plan = Plan(family_id=family.id, title='Birthday')
@@ -110,7 +113,8 @@ def test_transaction_modal_actions_use_registered_urls(app, family, user, script
     db.session.flush()
     transaction = Transaction(
         family_id=family.id, account_id=account.id, category_id=category.id,
-        transaction_date=date.today(), amount=-25, is_paid=False,
+        transaction_date=date.today(), amount=-25,
+        description='Mortgage Payment - Example', item=item_value, is_paid=False,
     )
     db.session.add(transaction)
     db.session.commit()
@@ -136,17 +140,25 @@ def test_transaction_modal_actions_use_registered_urls(app, family, user, script
     parser.feed(html)
     edit_url = parser.buttons['#editTransactionModal']['data-action-url']
     link_url = parser.buttons['#linkPlanModal']['data-action-url']
+    edit_button = parser.buttons['#editTransactionModal']
     assert edit_url == f'{script_name}/finance/transactions/{transaction.id}/edit'
     assert link_url == f'{script_name}/finance/plans/transactions/{transaction.id}/link'
+    assert edit_button['data-txn-description'] == 'Mortgage Payment - Example'
+    assert edit_button['data-txn-item'] == ''
+    assert '<strong>Mortgage Payment - Example</strong>' in html
     assert html.count('form.action = button.dataset.actionUrl;') == 2
 
     response = client.post(edit_url[len(script_name):], environ_overrides=environ, data={
         'account_id': str(account.id), 'category_id': str(category.id),
         'amount': '-30', 'transaction_date': date.today().isoformat(),
-        'description': 'Updated in modal',
+        'description': edit_button['data-txn-description'],
+        'item': edit_button['data-txn-item'], 'is_paid': '1',
     })
     assert response.status_code == 302
-    assert db.session.get(Transaction, transaction.id).description == 'Updated in modal'
+    updated = db.session.get(Transaction, transaction.id)
+    assert updated.description == 'Mortgage Payment - Example'
+    assert updated.item in ('', None)
+    assert updated.is_paid is True
 
     response = client.post(link_url[len(script_name):], environ_overrides=environ, data={
         'plan_item_id': str(item.id),

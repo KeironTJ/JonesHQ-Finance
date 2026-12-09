@@ -385,12 +385,13 @@
                         {% if transactions %}
                             {% for transaction in transactions %}
                             <tr id="txn-{{ transaction.id }}" class="{% if transaction.amount > 0 %}table-success{% elif transaction.credit_card_id %}table-info{% endif %}">
+                                {% set transaction_item = transaction.item if transaction.item and transaction.item != 'None' else '' %}
                                 <td class="txn-select">
                                     <input type="checkbox" class="transaction-checkbox" value="{{ transaction.id }}" onchange="updateBulkActions()" aria-label="Select transaction {{ transaction.id }}">
                                 </td>
                                 <td class="txn-date">{{ transaction.transaction_date.strftime('%d/%m/%Y') if transaction.transaction_date else '' }}</td>
                                 <td class="txn-details">
-                                    <strong>{{ transaction.item if transaction.item else transaction.description }}</strong>
+                                    <strong>{{ transaction_item or transaction.description or '' }}</strong>
                                     {% set plan_item = transaction_plan_links.get(transaction.id) %}
                                     {% if plan_item %}
                                         <a class="badge bg-success-subtle text-success-emphasis ms-1 text-decoration-none" href="{{ url_for('plans.detail', plan_id=plan_item.plan_id) }}" title="Open {{ plan_item.plan.title }}">
@@ -406,7 +407,7 @@
                                             <i class="bi bi-arrow-repeat"></i> Recurring Payment
                                         </a>
                                     {% endif %}
-                                    {% if transaction.description and transaction.item and transaction.description != transaction.item %}
+                                    {% if transaction.description and transaction_item and transaction.description != transaction_item %}
                                         <br><small class="text-muted">{{ transaction.description }}</small>
                                     {% endif %}
                                     <div class="txn-meta">
@@ -479,13 +480,13 @@
                                                     data-action-url="{{ url_for('transactions.edit', id=transaction.id) }}"
                                                     data-txn-date="{{ transaction.transaction_date.strftime('%Y-%m-%d') if transaction.transaction_date else '' }}"
                                                     data-txn-amount="{{ transaction.amount }}"
-                                                    data-txn-description="{{ transaction.description }}"
-                                                    data-txn-item="{{ transaction.item }}"
+                                                    data-txn-description="{{ transaction.description or '' }}"
+                                                    data-txn-item="{{ transaction_item }}"
                                                     data-txn-category="{{ transaction.category_id }}"
                                                     data-txn-vendor="{{ transaction.vendor_id if transaction.vendor_id else '' }}"
                                                     data-txn-account="{{ transaction.account_id }}"
-                                                    data-txn-assigned="{{ transaction.assigned_to }}"
-                                                    data-txn-payment-type="{{ transaction.payment_type }}"
+                                                    data-txn-assigned="{{ transaction.assigned_to or '' }}"
+                                                    data-txn-payment-type="{{ transaction.payment_type or '' }}"
                                                     data-txn-fixed="{{ '1' if transaction.is_fixed else '0' }}"
                                                     data-txn-paid="{{ '1' if transaction.is_paid else '0' }}"
                                                     data-txn-year-month="{{ transaction.year_month or '' }}"
