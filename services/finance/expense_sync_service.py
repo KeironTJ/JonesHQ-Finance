@@ -69,7 +69,7 @@ from models.income import Income
 from services.finance.payday_service import PaydayService
 from services.finance.credit_card_statement_service import CreditCardStatementService
 from flask import current_app
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from utils import db_helpers
 from utils.db_helpers import family_query, family_get, family_get_or_404
 
@@ -222,6 +222,9 @@ class ExpenseSyncService:
                     key = ExpenseSyncService.get_period_key_for_expense(exp)
                     if key:
                         periods_set.add(key)
+                    # Manually reassigned expenses claim a period other than their date's.
+                    if exp.claim_group and '-P' not in exp.claim_group:
+                        periods_set.add(exp.claim_group)
                 periods_to_process = sorted(periods_set)
 
             groups = family_query(ExpenseReimbursementGroup).all()
@@ -1025,6 +1028,25 @@ class ExpenseSyncService:
         return ExpenseSyncService._last_working_day_of_month(year, month)
 
     @staticmethod
+    def _group_period_expenses(group, period_key, period_start, period_end):
+        """
+        Expenses of ``group`` that belong to the full-period claim ``period_key``:
+        dated inside the period and not claimed elsewhere (claim_group NULL or equal),
+        plus any expense manually reassigned to this period regardless of its date.
+        """
+        return family_query(Expense).filter(
+            Expense.reimbursement_group_id == group.id,
+            or_(
+                Expense.claim_group == period_key,
+                and_(
+                    Expense.claim_group.is_(None),
+                    Expense.date >= period_start,
+                    Expense.date <= period_end,
+                ),
+            ),
+        ).all()
+
+    @staticmethod
     def _create_period_reimbursement(period_key, group):
         """
         Create (or update) a single reimbursement transaction for all of ``group``'s
@@ -1038,19 +1060,9 @@ class ExpenseSyncService:
         except (ValueError, AttributeError):
             return None
 
-        # Only include expenses that have NOT been claimed in a partial group.
-        # An expense belongs to this full-period claim if:
-        #   claim_group is NULL (never assigned) OR claim_group == period_key exactly.
-        all_period_expenses = family_query(Expense).filter(
-            Expense.date >= period_start,
-            Expense.date <= period_end,
-            Expense.reimbursement_group_id == group.id,
-        ).all()
-
-        expenses = [
-            exp for exp in all_period_expenses
-            if exp.claim_group is None or exp.claim_group == period_key
-        ]
+        expenses = ExpenseSyncService._group_period_expenses(
+            group, period_key, period_start, period_end,
+        )
 
         if not expenses:
             # All expenses in this period have been claimed by partials.
@@ -1196,23 +1208,21 @@ class ExpenseSyncService:
         except (ValueError, AttributeError):
             return None
 
-        all_period_expenses = family_query(Expense).filter(
-            Expense.date >= period_start,
-            Expense.date <= period_end,
-            Expense.reimbursement_group_id == group.id,
-        ).all()
-        expenses = [
-            exp for exp in all_period_expenses
-            if exp.claim_group is None or exp.claim_group == period_key
-        ]
+        expenses = ExpenseSyncService._group_period_expenses(
+            group, period_key, period_start, period_end,
+        )
 
         total = sum(exp.total_cost for exp in expenses if exp.total_cost) or Decimal('0')
         changed = (income.expense_reimbursement_total or Decimal('0')) != total
 
         income.expense_reimbursement_total = total
         included_ids = {expense.id for expense in expenses}
-        for exp in all_period_expenses:
-            if exp.id not in included_ids and exp.income_id == income.id:
+        previously_folded = family_query(Expense).filter(
+            Expense.reimbursement_group_id == group.id,
+            Expense.income_id == income.id,
+        ).all()
+        for exp in previously_folded:
+            if exp.id not in included_ids:
                 exp.income_id = None
                 exp.reimbursed = False
                 db.session.add(exp)
