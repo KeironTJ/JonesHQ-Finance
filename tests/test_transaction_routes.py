@@ -58,6 +58,54 @@ def test_index_aggregate_has_no_row_ordering_and_counts_all_filtered_rows(app, f
     assert captured['transactions'][0].amount == (100 if sort == 'asc' else -25)
 
 
+@pytest.mark.parametrize('sort', ['asc', 'desc'])
+def test_index_running_balances_follow_ledger_order_across_pages(app, family, user, monkeypatch, sort):
+    account = Account(family_id=family.id, name='Current', account_type='Current')
+    category = Category(family_id=family.id, name='General', category_type='expense')
+    db.session.add_all([account, category])
+    db.session.flush()
+    transactions = [
+        Transaction(
+            family_id=family.id, account_id=account.id, category_id=category.id,
+            transaction_date=date(2026, 1, day), amount=amount, is_paid=paid,
+        )
+        for day, amount, paid in (
+            (3, 5, False), (2, 100, False), (2, -30, True), (2, -25, False), (1, 50, True),
+        )
+    ]
+    db.session.add_all(transactions)
+    db.session.commit()
+    next_day, credit, _, debit, _ = transactions
+    expected = [
+        (credit.id, Decimal('150.00')),
+        (debit.id, Decimal('95.00')),
+        (next_day.id, Decimal('100.00')),
+    ]
+    if sort == 'desc':
+        expected.reverse()
+
+    captured = {}
+
+    def render(template, **context):
+        captured.update(context)
+        return 'rendered'
+
+    monkeypatch.setattr('blueprints.finance.transactions.routes.render_template', render)
+    client = app.test_client()
+    _login(client, user.id)
+
+    for page in (1, 2):
+        response = client.get('/finance/transactions', query_string={
+            'account_id': account.id, 'is_paid': 'pending', 'sort': sort,
+            'page': page, 'per_page': 2,
+        })
+
+        assert response.status_code == 200
+        expected_page = expected[(page - 1) * 2:page * 2]
+        assert [txn.id for txn in captured['transactions']] == [txn_id for txn_id, _ in expected_page]
+        assert captured['running_balances'] == [balance for _, balance in expected_page]
+
+
 def test_transaction_index_renders_compact_filters(app, family, user):
     client = app.test_client()
     _login(client, user.id)

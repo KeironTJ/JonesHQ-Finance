@@ -419,11 +419,11 @@ def index():
         elif is_paid_filter == 'pending':
             query = query.filter(Transaction.is_paid == False)
     
-    # Order by date based on sort parameter
+    # Match the running balance's date and ID order, reversing both for newest first.
     if sort_order == 'desc':
-        query = query.order_by(Transaction.transaction_date.desc())
+        query = query.order_by(Transaction.transaction_date.desc(), Transaction.id.desc())
     else:
-        query = query.order_by(Transaction.transaction_date.asc())
+        query = query.order_by(Transaction.transaction_date.asc(), Transaction.id.asc())
     
     # Get paginated results
     pagination = query.paginate(page=page, per_page=per_page, error_out=False)
