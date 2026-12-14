@@ -21,6 +21,7 @@ from extensions import db
 from models.plans import Plan, PlanItem
 from models.transactions import Transaction
 from models.credit_card_transactions import CreditCardTransaction
+from models.transaction_splits import TransactionSplit
 from models.credit_cards import CreditCard
 from models.vendors import Vendor
 from utils.assignment_helpers import get_assignment_options
@@ -87,12 +88,17 @@ class PlanService:
                 transaction = family_get(Transaction, record_id)
                 if transaction is None:
                     raise ValueError('That bank transaction is not available.')
-                return transaction, None
+                return transaction, None, None
             if source == 'card':
                 transaction = family_get(CreditCardTransaction, record_id)
                 if transaction is None:
                     raise ValueError('That card transaction is not available.')
-                return None, transaction
+                return None, transaction, None
+            if source == 'split':
+                split = family_get(TransactionSplit, record_id)
+                if split is None:
+                    raise ValueError('That split line is not available.')
+                return None, None, split
             raise ValueError('That transaction source is invalid.')
 
         transaction_id = form.get('transaction_id')
@@ -100,11 +106,25 @@ class PlanService:
             transaction = family_get(Transaction, int(transaction_id))
             if transaction is None:
                 raise ValueError('That transaction is not available.')
-            return transaction, None
-        return None, None
+            return transaction, None, None
+        return None, None, None
 
     @staticmethod
-    def _link_item_source(item, bank_transaction=None, card_transaction=None):
+    def _link_item_source(item, bank_transaction=None, card_transaction=None, split=None):
+        whole = bank_transaction if bank_transaction is not None else card_transaction
+        if whole is not None and whole.splits:
+            raise ValueError('That transaction is split. Link this item to one of its lines from the transaction edit form.')
+        item.transaction_split = None
+        if split is not None:
+            for existing_item in family_query(PlanItem).filter(
+                PlanItem.transaction_split_id == split.id,
+                PlanItem.id != item.id,
+            ).all():
+                existing_item.transaction_split = None
+            item.transaction = None
+            item.credit_card_transaction = None
+            item.transaction_split = split
+            return
         if bank_transaction is not None:
             PlanService._link_transaction(item, bank_transaction)
             item.credit_card_transaction = None
@@ -198,7 +218,7 @@ class PlanService:
         title = (data.get('title') or '').strip()
         if not title:
             raise ValueError('Give the item a name.')
-        bank_transaction, card_transaction = PlanService._resolve_transaction_source(data)
+        bank_transaction, card_transaction, split = PlanService._resolve_transaction_source(data)
 
         item = PlanItem(
             family_id=get_family_id(),
@@ -213,7 +233,7 @@ class PlanService:
         )
         if item.priority not in ITEM_PRIORITIES or item.status not in ITEM_STATUSES:
             raise ValueError('Invalid item state.')
-        PlanService._link_item_source(item, bank_transaction, card_transaction)
+        PlanService._link_item_source(item, bank_transaction, card_transaction, split)
         db.session.add(item)
         db.session.commit()
         return item
@@ -221,7 +241,7 @@ class PlanService:
     @staticmethod
     def update_item(item, data):
         """Mutate an existing PlanItem from form data. Raises ValueError/TypeError on bad input."""
-        bank_transaction, card_transaction = PlanService._resolve_transaction_source(data)
+        bank_transaction, card_transaction, split = PlanService._resolve_transaction_source(data)
 
         title = (data.get('title') or '').strip()
         status = data.get('status', 'idea')
@@ -232,7 +252,7 @@ class PlanService:
         item.assigned_to = PlanService._assignment_value(data.get('assigned_to'))
         item.estimated_cost = PlanService._money_value(data.get('estimated_cost'))
         item.actual_cost = PlanService._money_value(data.get('actual_cost'))
-        PlanService._link_item_source(item, bank_transaction, card_transaction)
+        PlanService._link_item_source(item, bank_transaction, card_transaction, split)
         item.status = status
         item.priority = priority
         item.notes = (data.get('notes') or '').strip() or None
@@ -256,6 +276,7 @@ class PlanService:
             Transaction.description.ilike(f'%{search}%'),
             Transaction.item.ilike(f'%{search}%'),
             Vendor.name.ilike(f'%{search}%'),
+            Transaction.splits.any(TransactionSplit.description.ilike(f'%{search}%')),
         ]
         card_query = family_query(CreditCardTransaction).filter(
             CreditCardTransaction.transaction_type == 'Purchase',
@@ -264,11 +285,15 @@ class PlanService:
         card_matches = [
             CreditCardTransaction.item.ilike(f'%{search}%'),
             CreditCard.card_name.ilike(f'%{search}%'),
+            CreditCardTransaction.splits.any(TransactionSplit.description.ilike(f'%{search}%')),
         ]
         try:
             amount = Decimal(search.replace('£', '').replace(',', ''))
             bank_matches.append(db.func.abs(Transaction.amount) == abs(amount))
             card_matches.append(db.func.abs(CreditCardTransaction.amount) == abs(amount))
+            split_amount = db.func.abs(TransactionSplit.amount) == abs(amount)
+            bank_matches.append(Transaction.splits.any(split_amount))
+            card_matches.append(CreditCardTransaction.splits.any(split_amount))
         except InvalidOperation:
             pass
         for date_format in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
@@ -289,47 +314,80 @@ class PlanService:
             CreditCardTransaction.id.desc(),
         ).limit(30).all()
 
-        bank_links = {
-            item.transaction_id: item for item in family_query(PlanItem).filter(
-                PlanItem.transaction_id.in_([transaction.id for transaction in bank_transactions]),
-            ).all()
-        } if bank_transactions else {}
-        card_links = {
-            item.credit_card_transaction_id: item for item in family_query(PlanItem).filter(
-                PlanItem.credit_card_transaction_id.in_([transaction.id for transaction in card_transactions]),
-            ).all()
-        } if card_transactions else {}
+        def link_map(column, ids):
+            if not ids:
+                return {}
+            return {
+                getattr(item, column.key): item
+                for item in family_query(PlanItem).filter(column.in_(ids)).all()
+            }
 
-        results = [
-            {
+        def linked_label(links, key):
+            item = links.get(key)
+            return f'{item.plan.title}: {item.title}' if item else None
+
+        split_ids = [
+            split.id
+            for parent in [*bank_transactions, *card_transactions]
+            for split in parent.splits
+        ]
+        bank_links = link_map(PlanItem.transaction_id, [txn.id for txn in bank_transactions if not txn.splits])
+        card_links = link_map(PlanItem.credit_card_transaction_id, [txn.id for txn in card_transactions if not txn.splits])
+        split_links = link_map(PlanItem.transaction_split_id, split_ids)
+
+        def split_results(parent, source, parent_date, parent_label, context):
+            # A split parent can't be linked whole, so offer each of its lines instead.
+            return [
+                {
+                    'id': f'split:{split.id}',
+                    'date': parent_date.isoformat(),
+                    'label': (
+                        f"{source} split line · {parent_date.strftime('%d %b %Y')} · {parent_label} · "
+                        f"{split.description or (split.category.sub_budget if split.category else 'Line')} · "
+                        f"{'+' if split.amount > 0 else '-'}£{abs(split.amount):.2f}{context}"
+                    ),
+                    'linked_to': linked_label(split_links, split.id),
+                }
+                for split in parent.splits
+            ]
+
+        results = []
+        for transaction in bank_transactions:
+            parent_label = transaction.item or transaction.description or 'Transaction'
+            context = (
+                f"{' · ' + transaction.vendor.name if transaction.vendor else ''}"
+                f"{' · ' + transaction.account.name if transaction.account else ''}"
+            )
+            if transaction.splits:
+                results.extend(split_results(
+                    transaction, 'Bank', transaction.transaction_date, parent_label, context,
+                ))
+                continue
+            results.append({
                 'id': f'bank:{transaction.id}',
                 'date': transaction.transaction_date.isoformat(),
                 'label': (
-                    f"Bank · {transaction.transaction_date.strftime('%d %b %Y')} · "
-                    f"{transaction.item or transaction.description or 'Transaction'} · "
-                    f"{'+' if transaction.amount > 0 else '-'}£{abs(transaction.amount):.2f}"
-                    f"{' · ' + transaction.vendor.name if transaction.vendor else ''}"
-                    f"{' · ' + transaction.account.name if transaction.account else ''}"
+                    f"Bank · {transaction.transaction_date.strftime('%d %b %Y')} · {parent_label} · "
+                    f"{'+' if transaction.amount > 0 else '-'}£{abs(transaction.amount):.2f}{context}"
                 ),
-                'linked_to': (
-                    f'{bank_links[transaction.id].plan.title}: {bank_links[transaction.id].title}'
-                    if transaction.id in bank_links else None
+                'linked_to': linked_label(bank_links, transaction.id),
+            })
+        for transaction in card_transactions:
+            parent_label = transaction.item or 'Purchase'
+            context = f' · {transaction.credit_card.card_name}'
+            if transaction.splits:
+                results.extend(split_results(
+                    transaction, 'Card', transaction.date, parent_label, context,
+                ))
+                continue
+            results.append({
+                'id': f'card:{transaction.id}',
+                'date': transaction.date.isoformat(),
+                'label': (
+                    f"Card · {transaction.date.strftime('%d %b %Y')} · {parent_label} · "
+                    f"-£{abs(transaction.amount):.2f}{context}"
                 ),
-            }
-            for transaction in bank_transactions
-        ]
-        results.extend({
-            'id': f'card:{transaction.id}',
-            'date': transaction.date.isoformat(),
-            'label': (
-                f"Card · {transaction.date.strftime('%d %b %Y')} · "
-                f"{transaction.item or 'Purchase'} · -£{abs(transaction.amount):.2f} · "
-                f"{transaction.credit_card.card_name}"
-            ),
-            'linked_to': (
-                f'{card_links[transaction.id].plan.title}: {card_links[transaction.id].title}'
-                if transaction.id in card_links else None
-            ),
-        } for transaction in card_transactions)
+                'linked_to': linked_label(card_links, transaction.id),
+            })
         results.sort(key=lambda result: result['date'], reverse=True)
         return results[:30]

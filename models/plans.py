@@ -82,6 +82,14 @@ class PlanItem(db.Model):
     actual_cost = db.Column(db.Numeric(10, 2), nullable=True)
     transaction_id = db.Column(db.Integer, db.ForeignKey('transactions.id'), nullable=True, index=True)
     credit_card_transaction_id = db.Column(db.Integer, db.ForeignKey('credit_card_transactions.id'), nullable=True, index=True)
+    transaction_split_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            'transaction_splits.id', name='fk_plan_items_transaction_split_id', ondelete='SET NULL',
+        ),
+        nullable=True,
+        index=True,
+    )
     status = db.Column(db.String(20), nullable=False, default='idea')
     priority = db.Column(db.String(20), nullable=False, default='normal')
     notes = db.Column(db.Text, nullable=True)
@@ -98,9 +106,12 @@ class PlanItem(db.Model):
     plan = db.relationship('Plan', back_populates='items')
     transaction = db.relationship('Transaction', foreign_keys=[transaction_id])
     credit_card_transaction = db.relationship('CreditCardTransaction', foreign_keys=[credit_card_transaction_id])
+    transaction_split = db.relationship('TransactionSplit', back_populates='plan_items')
 
     @property
     def resolved_actual_cost(self):
+        if self.transaction_split is not None:
+            return abs(Decimal(str(self.transaction_split.amount)))
         if self.transaction is not None:
             return abs(Decimal(str(self.transaction.amount)))
         if self.credit_card_transaction is not None:

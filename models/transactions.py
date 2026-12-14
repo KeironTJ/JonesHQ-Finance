@@ -58,6 +58,19 @@ class Transaction(db.Model):
     
     # Relationships
     vendor = db.relationship('Vendor', back_populates='transactions')
+    splits = db.relationship(
+        'TransactionSplit', back_populates='transaction', cascade='all, delete-orphan',
+        order_by='TransactionSplit.sort_order',
+    )
+
+    @property
+    def is_split(self):
+        return bool(self.splits)
+
+    @property
+    def category_lines(self):
+        from models.transaction_splits import category_lines
+        return category_lines(self)
 
     def __repr__(self):
         return f'<Transaction {self.transaction_date}: {self.description} - £{self.amount}>'

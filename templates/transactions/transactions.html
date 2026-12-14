@@ -417,8 +417,17 @@
                                     </div>
                                 </td>
                                 <td class="txn-category">
+                                    {% if transaction.splits %}
+                                        <span class="badge bg-secondary-subtle text-secondary-emphasis"><i class="bi bi-diagram-3"></i> Split ({{ transaction.splits|length }})</span>
+                                        <ul class="list-unstyled small mb-0 mt-1 txn-split-lines">
+                                            {% for split in transaction.splits %}
+                                            <li>{{ split.category.sub_budget if split.category else 'Uncategorised' }} &middot; &pound;{{ "%.2f"|format(split.amount|abs) }}{% if split.assigned_to %} <span class="text-muted">({{ split.assigned_to }})</span>{% endif %}</li>
+                                            {% endfor %}
+                                        </ul>
+                                    {% else %}
                                     <small class="text-muted">{{ transaction.category.head_budget }}</small><br>
                                     <strong>{{ transaction.category.sub_budget }}</strong>
+                                    {% endif %}
                                 </td>
                                 <td class="txn-account">
                                     {% if transaction.account %}
@@ -456,7 +465,7 @@
                                 </td>
                                 <td class="txn-actions">
                                     <div class="btn-group btn-group-sm" role="group" aria-label="Transaction actions">
-                                        {% if can_access_section('plans') %}
+                                        {% if can_access_section('plans') and not transaction.splits %}
                                         <button type="button" class="btn btn-outline-success" title="{% if plan_item %}Change plan link{% else %}Link to a plan{% endif %}"
                                                 data-bs-toggle="modal"
                                                 data-bs-target="#linkPlanModal"
@@ -471,7 +480,26 @@
                                             <i class="bi bi-{% if plan_item %}journal-check{% else %}journal-plus{% endif %}"></i>
                                         </button>
                                         {% endif %}
+                                        {% if transaction.splits and transaction.is_paid %}
+                                        <a class="btn btn-outline-primary" title="Edit split lines"
+                                           href="{{ url_for('transactions.edit', id=transaction.id, return_url=request.url) }}">
+                                            <i class="bi bi-diagram-3"></i>
+                                        </a>
+                                        {% elif not transaction.splits and not transaction.is_forecasted and not transaction.linked_transaction_id
+                                              and not transaction.credit_card_id and not transaction.loan_id and not transaction.claim_group
+                                              and not transaction.reimbursement_group_id and not (transaction.payment_type or '').startswith('Expense') %}
+                                        <a class="btn btn-outline-secondary" title="Split transaction"
+                                           href="{{ url_for('transactions.edit', id=transaction.id, return_url=request.url) }}#splitEditor">
+                                            <i class="bi bi-diagram-3"></i>
+                                        </a>
+                                        {% endif %}
                                         {% if not transaction.is_paid %}
+                                            {% if transaction.splits %}
+                                            <a class="btn btn-outline-primary" title="Edit split transaction"
+                                               href="{{ url_for('transactions.edit', id=transaction.id, return_url=request.url) }}">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                            {% else %}
                                             <!-- Edit button (opens modal) -->
                                             <button type="button" class="btn btn-outline-primary" title="Edit Transaction"
                                                     data-bs-toggle="modal" 
@@ -494,9 +522,11 @@
                                                     data-txn-day-name="{{ transaction.day_name or '' }}"
                                                     data-txn-payday-period="{{ transaction.payday_period or '' }}"
                                                     data-txn-plan-id="{{ plan_item.plan_id if plan_item else '' }}"
-                                                    data-txn-plan-item-id="{{ plan_item.id if plan_item else '' }}">
+                                                    data-txn-plan-item-id="{{ plan_item.id if plan_item else '' }}"
+                                                    data-txn-split-blocked="{% if transaction.is_forecasted %}Forecast transactions are regenerated automatically, so they can't be split.{% elif transaction.linked_transaction_id %}Transfers can't be split.{% elif transaction.credit_card_id %}Credit card payments can't be split.{% elif transaction.loan_id %}Loan payments can't be split.{% elif transaction.claim_group or transaction.reimbursement_group_id or (transaction.payment_type or '').startswith('Expense') %}Expense claim payments can't be split.{% endif %}">
                                                 <i class="bi bi-pencil"></i>
                                             </button>
+                                            {% endif %}
                                             
                                             <!-- Pay/Unpaid toggle -->
                                             <form method="POST" action="{{ url_for('transactions.toggle_paid', id=transaction.id) }}">
@@ -764,8 +794,14 @@
                         </label>
                     </div>
 
+                    {% with categories=all_categories, split_lines=[], split_block_reason=None, split_people=assigned_people_options,
+                            split_amount_input='edit_amount_display', split_type_select=None, split_editor_id='quickSplitEditor',
+                            split_category_select='edit_category_id', split_editor_class='transaction-modal-wide mb-0' %}
+                    {% include 'transactions/_split_editor.html' %}
+                    {% endwith %}
+
                     {% if can_access_section('plans') and plans %}
-                    <div class="transaction-modal-advanced">
+                    <div class="transaction-modal-advanced transaction-plan-link-section">
                         <button type="button" class="transaction-advanced-toggle" data-bs-toggle="collapse" data-bs-target="#editPlanLink" aria-expanded="false" aria-controls="editPlanLink">
                             <span><i class="bi bi-journal-check"></i> Plan link</span>
                             <span class="text-muted" id="editPlanLinkSummary">Not linked <i class="bi bi-chevron-down"></i></span>
@@ -839,6 +875,9 @@
                     </div>
                 </div>
                 <div class="modal-footer">
+                    <a class="btn btn-outline-secondary me-auto" id="editTransactionFullLink" href="#">
+                        <i class="bi bi-box-arrow-up-right"></i> Full edit
+                    </a>
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-primary"><i class="bi bi-check2"></i> Save changes</button>
                 </div>
@@ -939,6 +978,17 @@ document.addEventListener('DOMContentLoaded', function() {
             const txnFixed = button.getAttribute('data-txn-fixed');
             const txnPaid = button.getAttribute('data-txn-paid');
             const txnPlanItemId = button.getAttribute('data-txn-plan-item-id') || '';
+            const quickSplit = document.getElementById('quickSplitEditor');
+            if (quickSplit && quickSplit.splitEditor) {
+                quickSplit.splitEditor.reset({
+                    category: button.getAttribute('data-txn-category'),
+                    blockedReason: button.getAttribute('data-txn-split-blocked') || '',
+                });
+            }
+            const fullLink = document.getElementById('editTransactionFullLink');
+            if (fullLink) {
+                fullLink.href = button.getAttribute('data-action-url') + '?return_url=' + encodeURIComponent(window.location.href);
+            }
             
             // Set form action dynamically
             const form = document.getElementById('editTransactionForm');
@@ -1246,4 +1296,8 @@ function updateAmountOperationUI() {
 }
 </script>
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/split_editor.js') }}"></script>
 {% endblock %}

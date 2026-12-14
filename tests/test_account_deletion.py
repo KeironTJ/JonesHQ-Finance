@@ -12,7 +12,7 @@ from models import (
     Account, Balance, Category, CreditCard, CreditCardPromotion, CreditCardTransaction,
     Expense, Family, FamilyInvite, FuelRecord, HouseholdInvite, Income, IncomeChange, Loan,
     LoanPayment, LoanTermChange, MonthlyAccountBalance, Pension, PensionSnapshot,
-    Plan, PlanItem, RecurringIncome, SecurityEvent, RecurringPayment, Transaction, Trip,
+    Plan, PlanItem, RecurringIncome, SecurityEvent, RecurringPayment, Transaction, TransactionSplit, Trip,
     TripSchedule, TripTemplate, User, UserRecoveryCode, UserSession, Vehicle,
 )
 from models.expense_calendar import ExpenseCalendarEntry
@@ -137,6 +137,8 @@ def make_domains(owner, family_id, prefix):
     schedule = add(TripSchedule, family_id=family_id, vehicle_id=vehicle.id, name=prefix,
                    miles=10, weekdays='0', start_date=TODAY)
     for model, values in (
+        (TransactionSplit, dict(transaction_id=transaction.id, category_id=category.id, amount=-10)),
+        (TransactionSplit, dict(credit_card_transaction_id=cc_transaction.id, category_id=category.id, amount=-10)),
         (Balance, dict(account_id=account.id, balance=100, balance_date=TODAY)),
         (MonthlyAccountBalance, dict(account_id=account.id, year_month='2026-10')),
         (CreditCardPromotion, dict(credit_card_id=card.id, promotion_type='purchase',
@@ -229,6 +231,8 @@ def test_deletion_removes_private_domains_but_preserves_shared_and_other_househo
         PensionSnapshot, Trip, FuelRecord, PlanItem, ExpenseCalendarEntry, RecurringPayment,
     ):
         assert db.session.execute(select(db.func.count()).select_from(model)).scalar() == 3
+    # Each domain has one bank and one card split line.
+    assert db.session.execute(select(db.func.count()).select_from(TransactionSplit)).scalar() == 6
     db.session.expire_all()
     kept = db.session.get(Transaction, shared['transaction'].id)
     assert kept.amount == -10

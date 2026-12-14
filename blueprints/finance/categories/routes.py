@@ -7,12 +7,14 @@ from extensions import db
 from models import Category
 from services.finance.preference_service import FinancePreferenceService
 from models.transactions import Transaction
+from models.transaction_splits import TransactionSplit
 from services.finance.payday_service import PaydayService
 from services.finance.category_service import CategoryService
 from datetime import datetime, timezone
 from decimal import Decimal
 import json
-from sqlalchemy import func
+from sqlalchemy.orm import selectinload
+from sqlalchemy import func, or_
 from utils.db_helpers import family_query, family_get, family_get_or_404, get_family_id
 
 @bp.route('/')
@@ -123,9 +125,16 @@ def analytics():
 
     filtered_labels = [label for label in period_labels if start_period and end_period and start_period <= label <= end_period]
 
-    query = family_query(Transaction).join(Category).filter(
+    # Split transactions are reported per line, so their parent category type isn't decisive.
+    query = family_query(Transaction).outerjoin(Category, Transaction.category_id == Category.id).filter(
         Transaction.payday_period.isnot(None),
-        func.lower(Category.category_type).in_(['income', 'expense'])
+        or_(
+            func.lower(Category.category_type).in_(['income', 'expense']),
+            Transaction.splits.any(),
+        ),
+    ).options(
+        selectinload(Transaction.category),
+        selectinload(Transaction.splits).selectinload(TransactionSplit.category),
     )
 
     if paid_only:
@@ -151,50 +160,56 @@ def analytics():
         if period_label not in period_totals:
             continue
 
-        category = txn.category
-        head_budget = category.head_budget or 'Uncategorized'
-        sub_budget = category.sub_budget or 'General'
+        counted = False
+        for line in txn.category_lines:
+            category = line.category
+            if category is None or (category.category_type or '').lower() not in ('income', 'expense'):
+                continue
+            head_budget = category.head_budget or 'Uncategorized'
+            sub_budget = category.sub_budget or 'General'
 
-        amount_value = Decimal(str(txn.amount))
-        income_value = amount_value if amount_value >= 0 else Decimal('0.00')
-        expense_value = (amount_value * Decimal('-1')) if amount_value < 0 else Decimal('0.00')
+            amount_value = Decimal(str(line.amount))
+            income_value = amount_value if amount_value >= 0 else Decimal('0.00')
+            expense_value = (amount_value * Decimal('-1')) if amount_value < 0 else Decimal('0.00')
 
-        # Initialize category structure
-        if head_budget not in category_data:
-            category_data[head_budget] = {
-                'total_income': Decimal('0.00'),
-                'total_expense': Decimal('0.00'),
-                'total_count': 0,
-                'periods': {label: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for label in filtered_labels},
-                'subcategories': {}
-            }
+            # Initialize category structure
+            if head_budget not in category_data:
+                category_data[head_budget] = {
+                    'total_income': Decimal('0.00'),
+                    'total_expense': Decimal('0.00'),
+                    'total_count': 0,
+                    'periods': {label: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for label in filtered_labels},
+                    'subcategories': {}
+                }
 
-        if sub_budget not in category_data[head_budget]['subcategories']:
-            category_data[head_budget]['subcategories'][sub_budget] = {
-                'total_income': Decimal('0.00'),
-                'total_expense': Decimal('0.00'),
-                'total_count': 0,
-                'periods': {label: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for label in filtered_labels}
-            }
+            if sub_budget not in category_data[head_budget]['subcategories']:
+                category_data[head_budget]['subcategories'][sub_budget] = {
+                    'total_income': Decimal('0.00'),
+                    'total_expense': Decimal('0.00'),
+                    'total_count': 0,
+                    'periods': {label: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for label in filtered_labels}
+                }
 
-        # Aggregate
-        category_data[head_budget]['total_income'] += income_value
-        category_data[head_budget]['total_expense'] += expense_value
-        category_data[head_budget]['total_count'] += 1
-        category_data[head_budget]['periods'][period_label]['income'] += income_value
-        category_data[head_budget]['periods'][period_label]['expense'] += expense_value
+            # Aggregate
+            category_data[head_budget]['total_income'] += income_value
+            category_data[head_budget]['total_expense'] += expense_value
+            category_data[head_budget]['total_count'] += 1
+            category_data[head_budget]['periods'][period_label]['income'] += income_value
+            category_data[head_budget]['periods'][period_label]['expense'] += expense_value
 
-        category_data[head_budget]['subcategories'][sub_budget]['total_income'] += income_value
-        category_data[head_budget]['subcategories'][sub_budget]['total_expense'] += expense_value
-        category_data[head_budget]['subcategories'][sub_budget]['total_count'] += 1
-        category_data[head_budget]['subcategories'][sub_budget]['periods'][period_label]['income'] += income_value
-        category_data[head_budget]['subcategories'][sub_budget]['periods'][period_label]['expense'] += expense_value
+            category_data[head_budget]['subcategories'][sub_budget]['total_income'] += income_value
+            category_data[head_budget]['subcategories'][sub_budget]['total_expense'] += expense_value
+            category_data[head_budget]['subcategories'][sub_budget]['total_count'] += 1
+            category_data[head_budget]['subcategories'][sub_budget]['periods'][period_label]['income'] += income_value
+            category_data[head_budget]['subcategories'][sub_budget]['periods'][period_label]['expense'] += expense_value
 
-        period_totals[period_label]['income'] += income_value
-        period_totals[period_label]['expense'] += expense_value
-        total_transactions += 1
-        total_income += income_value
-        total_expense += expense_value
+            period_totals[period_label]['income'] += income_value
+            period_totals[period_label]['expense'] += expense_value
+            counted = True
+            total_income += income_value
+            total_expense += expense_value
+        if counted:
+            total_transactions += 1
 
     # Sort categories by total activity
     sorted_categories = sorted(
@@ -284,9 +299,16 @@ def _analytics_monthly():
             'end': (month_date.replace(day=1) + relativedelta(months=1)) - timedelta(days=1)
         })
     
-    query = family_query(Transaction).join(Category).filter(
+    # Split transactions are reported per line, so their parent category type isn't decisive.
+    query = family_query(Transaction).outerjoin(Category, Transaction.category_id == Category.id).filter(
         Transaction.transaction_date.isnot(None),
-        func.lower(Category.category_type).in_(['income', 'expense'])
+        or_(
+            func.lower(Category.category_type).in_(['income', 'expense']),
+            Transaction.splits.any(),
+        ),
+    ).options(
+        selectinload(Transaction.category),
+        selectinload(Transaction.splits).selectinload(TransactionSplit.category),
     )
     
     if paid_only:
@@ -315,45 +337,48 @@ def _analytics_monthly():
         if month_key not in month_totals:
             continue
         
-        category = txn.category
-        head_budget = category.head_budget or 'Uncategorized'
-        sub_budget = category.sub_budget or 'General'
-        
-        amount_value = Decimal(str(txn.amount))
-        income_value = amount_value if amount_value >= 0 else Decimal('0.00')
-        expense_value = (amount_value * Decimal('-1')) if amount_value < 0 else Decimal('0.00')
-        
-        # Initialize category structure
-        if head_budget not in category_data:
-            category_data[head_budget] = {
-                'total_income': Decimal('0.00'),
-                'total_expense': Decimal('0.00'),
-                'months': {month['key']: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for month in months},
-                'subcategories': {}
-            }
-        
-        if sub_budget not in category_data[head_budget]['subcategories']:
-            category_data[head_budget]['subcategories'][sub_budget] = {
-                'total_income': Decimal('0.00'),
-                'total_expense': Decimal('0.00'),
-                'months': {month['key']: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for month in months}
-            }
-        
-        # Aggregate
-        category_data[head_budget]['total_income'] += income_value
-        category_data[head_budget]['total_expense'] += expense_value
-        category_data[head_budget]['months'][month_key]['income'] += income_value
-        category_data[head_budget]['months'][month_key]['expense'] += expense_value
-        
-        category_data[head_budget]['subcategories'][sub_budget]['total_income'] += income_value
-        category_data[head_budget]['subcategories'][sub_budget]['total_expense'] += expense_value
-        category_data[head_budget]['subcategories'][sub_budget]['months'][month_key]['income'] += income_value
-        category_data[head_budget]['subcategories'][sub_budget]['months'][month_key]['expense'] += expense_value
-        
-        month_totals[month_key]['income'] += income_value
-        month_totals[month_key]['expense'] += expense_value
-        total_income += income_value
-        total_expense += expense_value
+        for line in txn.category_lines:
+            category = line.category
+            if category is None or (category.category_type or '').lower() not in ('income', 'expense'):
+                continue
+            head_budget = category.head_budget or 'Uncategorized'
+            sub_budget = category.sub_budget or 'General'
+
+            amount_value = Decimal(str(line.amount))
+            income_value = amount_value if amount_value >= 0 else Decimal('0.00')
+            expense_value = (amount_value * Decimal('-1')) if amount_value < 0 else Decimal('0.00')
+
+            # Initialize category structure
+            if head_budget not in category_data:
+                category_data[head_budget] = {
+                    'total_income': Decimal('0.00'),
+                    'total_expense': Decimal('0.00'),
+                    'months': {month['key']: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for month in months},
+                    'subcategories': {}
+                }
+
+            if sub_budget not in category_data[head_budget]['subcategories']:
+                category_data[head_budget]['subcategories'][sub_budget] = {
+                    'total_income': Decimal('0.00'),
+                    'total_expense': Decimal('0.00'),
+                    'months': {month['key']: {'income': Decimal('0.00'), 'expense': Decimal('0.00')} for month in months}
+                }
+
+            # Aggregate
+            category_data[head_budget]['total_income'] += income_value
+            category_data[head_budget]['total_expense'] += expense_value
+            category_data[head_budget]['months'][month_key]['income'] += income_value
+            category_data[head_budget]['months'][month_key]['expense'] += expense_value
+
+            category_data[head_budget]['subcategories'][sub_budget]['total_income'] += income_value
+            category_data[head_budget]['subcategories'][sub_budget]['total_expense'] += expense_value
+            category_data[head_budget]['subcategories'][sub_budget]['months'][month_key]['income'] += income_value
+            category_data[head_budget]['subcategories'][sub_budget]['months'][month_key]['expense'] += expense_value
+
+            month_totals[month_key]['income'] += income_value
+            month_totals[month_key]['expense'] += expense_value
+            total_income += income_value
+            total_expense += expense_value
     
     # Sort categories by total activity (income + expense)
     sorted_categories = sorted(

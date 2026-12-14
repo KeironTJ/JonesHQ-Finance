@@ -15,6 +15,7 @@ from services.finance.credit_card_service import CreditCardService
 from services.finance.credit_card_statement_service import CreditCardStatementService
 from services.finance.balance_service import BalanceService
 from services.finance.payday_service import PaydayService
+from services.finance.transaction_split_service import TransactionSplitService
 from services.planning.plan_link_service import PlanLinkService
 from extensions import db
 from utils.assignment_helpers import get_assignment_options
@@ -296,7 +297,8 @@ def add_transaction(id):
                                 categories=categories, vendors=vendors, today=date.today(),
                                 plans=plans, plan_items=plan_items,
                                 assignment_options=get_assignment_options(),
-                                current_plan_item=None)
+                                current_plan_item=None,
+                                split_lines=[], split_block_reason=None)
 
     try:
         # Get form data
@@ -407,7 +409,9 @@ def edit_transaction(id, txn_id):
                                 categories=categories, vendors=vendors, today=date.today(),
                                 plans=plans, plan_items=plan_items,
                                 assignment_options=get_assignment_options(),
-                                current_plan_item=current_plan_item)
+                                current_plan_item=current_plan_item,
+                                split_lines=TransactionSplitService.existing_lines(txn),
+                                split_block_reason=TransactionSplitService.split_block_reason(txn))
 
     try:
         PlanLinkService.validate_form(request.form)
@@ -419,10 +423,10 @@ def edit_transaction(id, txn_id):
         flash(f'Transaction updated successfully!', 'success')
         return redirect(url_for('credit_cards.detail', id=id))
         
-    except ValueError:
+    except ValueError as error:
         db.session.rollback()
-        flash('Invalid transaction data!', 'danger')
-        return redirect(url_for('credit_cards.detail', id=id))
+        flash(str(error) or 'Invalid transaction data!', 'danger')
+        return redirect(url_for('credit_cards.edit_transaction', id=id, txn_id=txn_id))
     except Exception as e:
         db.session.rollback()
         flash(f'Error updating transaction: {str(e)}', 'danger')

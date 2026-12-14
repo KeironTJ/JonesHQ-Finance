@@ -174,8 +174,51 @@ class ChildcareService:
         ).first()
         if summary:
             summary.total_cost = new_amount
+            year, month = (int(part) for part in summary.year_month.split('-'))
+            ChildcareService._sync_activity_splits(transaction, summary.child, year, month)
         db.session.commit()
         return new_amount
+
+    @staticmethod
+    def _occurred_activities(year, month, child_id):
+        return family_query(DailyChildcareActivity).filter(
+            DailyChildcareActivity.date >= date(year, month, 1),
+            DailyChildcareActivity.date <= date(year, month, monthrange(year, month)[1]),
+            DailyChildcareActivity.child_id == child_id,
+            DailyChildcareActivity.occurred == True
+        ).all()
+
+    @staticmethod
+    def _sync_activity_splits(transaction, child, year, month):
+        """Split a child's monthly transaction into one line per club/activity.
+
+        A month with a single activity, or a total that no longer matches the
+        activities, stays as one unsplit line.
+        """
+        from services.finance.transaction_split_service import TransactionSplitService
+
+        groups = {}
+        for activity in ChildcareService._occurred_activities(year, month, child.id):
+            activity_type = activity.activity_type
+            group = groups.setdefault(activity.activity_type_id, {
+                'type': activity_type, 'days': 0, 'total': Decimal('0'),
+            })
+            group['days'] += 1
+            group['total'] += Decimal(str(activity.actual_cost))
+        ordered = sorted(groups.values(), key=lambda group: (
+            group['type'].sort_order or 0, group['type'].name or '',
+        ))
+        lines = []
+        for group in ordered:
+            label = group['type'].name or 'Childcare'
+            if group['type'].provider:
+                label = f"{label} - {group['type'].provider}"
+            days = group['days']
+            lines.append((
+                transaction.category_id, group['total'],
+                f"{label} ({days} day{'s' if days != 1 else ''})", child.name,
+            ))
+        TransactionSplitService.set_system_splits(transaction, lines)
 
     @staticmethod
     def set_default_account(child_id, account_id):
@@ -447,7 +490,8 @@ class ChildcareService:
             summary.total_cost = total_cost
             summary.transaction_id = transaction.id
             summary.account_id = account_id
-        
+
+        ChildcareService._sync_activity_splits(transaction, child, year, month)
         db.session.commit()
         return transaction
     

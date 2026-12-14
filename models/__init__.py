@@ -43,6 +43,7 @@ from models.site_settings import SiteSettings
 from models.recurring_payments import RecurringPayment, RecurringPaymentPriceChange
 from models.tax_settings import TaxSettings
 from models.transactions import Transaction
+from models.transaction_splits import TransactionSplit
 from models.trips import Trip
 from models.trip_schedule import TripSchedule
 from models.trip_template import TripTemplate
@@ -114,6 +115,7 @@ __all__ = [
     'RecurringPaymentPriceChange',
     'TaxSettings',
     'Transaction',
+    'TransactionSplit',
     'Trip',
     'TripSchedule',
     'TripTemplate',

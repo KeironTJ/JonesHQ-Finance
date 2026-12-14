@@ -177,11 +177,18 @@
                                 {% if txn.recurring_payment_id %}<a class="badge bg-primary-subtle text-primary-emphasis ms-1 text-decoration-none" href="{{ url_for('transactions.edit_recurring_payment', id=txn.recurring_payment_id) }}"><i class="bi bi-arrow-repeat"></i> Recurring Payment</a>{% endif %}
                                 <div class="txn-meta">
                                     {% if txn.assigned_to %}<span><i class="bi bi-person"></i> {{ txn.assigned_to }}</span>{% endif %}
-                                    {% if txn.head_budget and txn.sub_budget %}<span><i class="bi bi-folder"></i> {{ txn.head_budget }} > {{ txn.sub_budget }}</span>{% endif %}
+                                    {% if txn.splits %}<span><i class="bi bi-diagram-3"></i> Split ({{ txn.splits|length }})</span>{% elif txn.head_budget and txn.sub_budget %}<span><i class="bi bi-folder"></i> {{ txn.head_budget }} > {{ txn.sub_budget }}</span>{% endif %}
                                     {% if txn.bank_transaction_id %}<span><a href="{{ url_for('transactions.index') }}?id={{ txn.bank_transaction_id }}"><i class="bi bi-bank"></i> Bank #{{ txn.bank_transaction_id }}</a></span>{% endif %}
                                     {% if txn.linked_cc_transaction_id %}<span><a href="{{ url_for('credit_cards.detail', id=txn.linked_cc_transaction.credit_card_id) }}#cc-txn-{{ txn.linked_cc_transaction_id }}"><i class="bi bi-arrow-left-right"></i> {{ txn.linked_cc_transaction.credit_card.card_name }}</a></span>{% endif %}
                                     {% if txn.is_fixed %}<span class="text-warning"><i class="bi bi-lock-fill"></i> Fixed</span>{% endif %}
                                 </div>
+                                {% if txn.splits %}
+                                <ul class="list-unstyled small mb-0 mt-1 txn-split-lines">
+                                    {% for split in txn.splits %}
+                                    <li>{{ split.category.head_budget ~ ' > ' ~ split.category.sub_budget if split.category else 'Uncategorised' }} &middot; &pound;{{ "%.2f"|format(split.amount|abs) }}{% if split.assigned_to %} <span class="text-muted">({{ split.assigned_to }})</span>{% endif %}{% if split.description %} <span class="text-muted">&middot; {{ split.description }}</span>{% endif %}</li>
+                                    {% endfor %}
+                                </ul>
+                                {% endif %}
                             </td>
                             <td class="txn-vendor">{{ txn.vendor.name if txn.vendor else '-' }}</td>
                             <td class="txn-amount {% if txn.amount < 0 %}text-danger{% else %}text-success{% endif %}">
@@ -201,7 +208,7 @@
                             </td>
                             <td class="txn-actions">
                                 <div class="btn-group btn-group-sm">
-                                    {% if can_access_section('plans') %}
+                                    {% if can_access_section('plans') and not txn.splits %}
                                     <button type="button" class="btn btn-outline-success" title="{% if plan_item %}Change plan link{% else %}Link to a plan{% endif %}" data-bs-toggle="modal" data-bs-target="#ccPlanLinkModal" data-action-url="{{ url_for('credit_cards.link_transaction_to_plan', txn_id=txn.id) }}" data-txn-id="{{ txn.id }}" data-txn-label="{{ txn.item | e }}" data-txn-date="{{ txn.date.strftime('%d %b %Y') }}" data-txn-amount="{{ txn.amount | abs }}" data-plan-id="{{ plan_item.plan_id if plan_item else '' }}" data-plan-item-id="{{ plan_item.id if plan_item else '' }}"><i class="bi bi-{% if plan_item %}journal-check{% else %}journal-plus{% endif %}"></i></button>
                                     {% endif %}
                                 {% if not txn.is_paid %}

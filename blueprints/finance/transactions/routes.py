@@ -18,8 +18,10 @@ from flask import (
 )
 from sqlalchemy import func, case
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import selectinload
 from . import transactions_bp
 from models.transactions import Transaction
+from models.transaction_splits import TransactionSplit
 from models.accounts import Account
 from models.categories import Category
 from models.vendors import Vendor
@@ -35,6 +37,7 @@ from services.finance.payday_service import PaydayService
 from services.finance.balance_service import BalanceService
 from services.finance.recurring_payment_service import RecurringPaymentService
 from services.finance.transaction_service import TransactionService
+from services.finance.transaction_split_service import TransactionSplitService
 from services.planning.plan_link_service import PlanLinkService
 from extensions import db
 from models.expenses import Expense
@@ -396,10 +399,16 @@ def index():
         matching_cat_ids = family_query(Category).with_entities(Category.id).filter(
             Category.head_budget == head_budget
         )
-        query = query.filter(Transaction.category_id.in_(matching_cat_ids))
+        query = query.filter(db.or_(
+            Transaction.category_id.in_(matching_cat_ids),
+            Transaction.splits.any(TransactionSplit.category_id.in_(matching_cat_ids)),
+        ))
     if category_id:
         # Explicitly specify Transaction.category_id to avoid ambiguity after join
-        query = query.filter(Transaction.category_id == category_id)
+        query = query.filter(db.or_(
+            Transaction.category_id == category_id,
+            Transaction.splits.any(TransactionSplit.category_id == category_id),
+        ))
     if vendor_id:
         query = query.filter(Transaction.vendor_id == vendor_id)
     if year_month:
@@ -426,7 +435,7 @@ def index():
         query = query.order_by(Transaction.transaction_date.asc(), Transaction.id.asc())
     
     # Get paginated results
-    pagination = query.paginate(page=page, per_page=per_page, error_out=False)
+    pagination = query.options(selectinload(Transaction.splits)).paginate(page=page, per_page=per_page, error_out=False)
     transactions = pagination.items
 
     # --- Summary stats via a single aggregation query (no full row scan) ---
@@ -441,14 +450,16 @@ def index():
     net_balance = total_income - total_expenses
 
     # --- Category summary via GROUP BY (one SQL query, no full row scan) ---
+    # Split transactions contribute one row per line instead of their parent category.
     cat_rows = (
         query.order_by(None)
-        .outerjoin(Category, Transaction.category_id == Category.id)
+        .outerjoin(TransactionSplit, TransactionSplit.transaction_id == Transaction.id)
+        .outerjoin(Category, func.coalesce(TransactionSplit.category_id, Transaction.category_id) == Category.id)
         .with_entities(
             Category.head_budget,
             Category.sub_budget,
             func.count(Transaction.id).label('cnt'),
-            func.sum(Transaction.amount).label('total'),
+            func.sum(func.coalesce(TransactionSplit.amount, Transaction.amount)).label('total'),
         )
         .group_by(Category.head_budget, Category.sub_budget)
         .all()
@@ -661,6 +672,8 @@ def create():
         plans=plans,
         plan_items=plan_items,
         current_plan_item=None,
+        split_lines=[],
+        split_block_reason=None,
         action='Create',
         today=date.today(),
         return_url=return_url
@@ -722,6 +735,8 @@ def edit(id):
         plans=plans,
         plan_items=plan_items,
         current_plan_item=current_plan_item,
+        split_lines=TransactionSplitService.existing_lines(transaction),
+        split_block_reason=TransactionSplitService.split_block_reason(transaction),
         action='Edit',
         return_url=return_url
     )
@@ -806,7 +821,11 @@ def bulk_edit():
             return redirect(request.form.get('return_url') or url_for('transactions.index'))
         
         transaction_ids = [int(tid) for tid in transaction_ids_str.split(',') if tid]
+    except ValueError as e:
+        flash(f'Invalid transaction IDs: {str(e)}', 'danger')
+        return redirect(request.form.get('return_url') or url_for('transactions.index'))
 
+    try:
         update_count, affected_accounts = TransactionService.bulk_edit(
             transaction_ids, request.form
         )
@@ -816,7 +835,7 @@ def bulk_edit():
         
     except ValueError as e:
         db.session.rollback()
-        flash(f'Invalid transaction IDs: {str(e)}', 'danger')
+        flash(str(e) or 'Could not update the selected transactions.', 'danger')
     except Exception as e:
         db.session.rollback()
         flash(f'Error updating transactions: {str(e)}', 'danger')

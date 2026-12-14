@@ -80,6 +80,44 @@ Single and bulk delete share `TransactionService._delete_with_links()`:
   summary) is unlinked, not deleted. This includes other members' private
   records, because a remaining reference would block the delete on PostgreSQL.
 
+## Split Transactions
+
+A bank transaction or card purchase can be split into lines from the full
+add/edit form. Each line has its own category, amount, person, note and plan
+item, and the lines must add up to the transaction amount. The account or card
+balance still uses the single transaction amount.
+
+- `TransactionSplitService` (`services/finance/transaction_split_service.py`)
+  validates and saves lines. Forms send `split_submitted=1` plus
+  `split_enabled=1` and repeated `split_category_id`, `split_amount`
+  (positive), `split_description`, `split_assigned_to` and
+  `split_plan_item_id` fields. Forms without the marker (bulk edit) leave
+  existing lines unchanged.
+- An amount change on a split row is rejected unless the split editor is
+  submitted with rebalanced lines. Bulk amount changes reject split rows, and
+  bulk category changes skip them.
+- If the split total is too low or too high when you save, the editor blocks
+  the save and shows exactly how much to add or remove. The warning clears
+  once the lines add up to the transaction amount.
+- An unsplit row can be split from the list's quick-edit modal (the same
+  editor, `#quickSplitEditor`, reset each time the modal opens) or from the
+  Split button, which opens the full form with splitting switched on.
+  Rows that are already split open the full edit form. Plan items link
+  to individual lines instead of the whole transaction, either from the
+  transaction form or from the plan page's transaction search, which lists
+  each line of a split transaction separately.
+- Recurring batches, transfers, card payments, loan payments, expense-claim
+  rows, forecasts and rows owned by another feature cannot be split by hand.
+- Childcare monthly transactions are split automatically, one line per club
+  or activity type, when a child attended more than one that month
+  (`ChildcareService._sync_activity_splits`, via
+  `TransactionSplitService.set_system_splits`). Lines use the child's
+  category and name, and are rebuilt whenever the childcare page creates or
+  syncs the transaction. Saving the bank row's edit form keeps them, unless
+  the amount changed and they no longer add up.
+- Category analytics, the payday breakdown, the transaction list filters and
+  category summary, and the consolidated view use the line categories.
+
 ## Household Isolation
 
 Routes and services resolve transaction IDs with household-scoped helpers and

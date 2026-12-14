@@ -31,6 +31,7 @@ Primary entry points
 from datetime import date, timedelta
 from decimal import Decimal
 import holidays as holidays_lib
+from sqlalchemy.orm import selectinload
 from models.transactions import Transaction
 from models.settings import Settings
 from extensions import db
@@ -341,6 +342,7 @@ class PaydayService:
                 Transaction.transaction_date <= last_period_end,
             )
             .order_by(Transaction.transaction_date)
+            .options(selectinload(Transaction.splits))
             .all()
         )
 
@@ -389,10 +391,11 @@ class PaydayService:
             uncategorized_income  = 0
             uncategorized_expense = 0
 
-            for txn in txns:
-                amount    = abs(float(txn.amount))
-                is_income = txn.amount > 0
-                category  = category_map.get(txn.category_id) if txn.category_id else None
+            lines = [line for txn in txns for line in txn.category_lines]
+            for line in lines:
+                amount    = abs(float(line.amount))
+                is_income = line.amount > 0
+                category  = category_map.get(line.category_id) if line.category_id else None
 
                 if category:
                     head   = category.head_budget or 'Uncategorized'

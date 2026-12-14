@@ -17,6 +17,7 @@ from services.finance.payday_service import PaydayService
 from services.finance.credit_card_statement_service import CreditCardStatementService
 from services.finance.credit_card_payment_sync_service import CreditCardPaymentSyncService
 from services.finance.balance_service import BalanceService
+from services.finance.transaction_split_service import TransactionSplitService
 from services.finance.credit_card_helpers import (
     get_or_create_card_vendor,
     get_or_create_payment_vendor,
@@ -277,11 +278,23 @@ class CreditCardService:
         transaction.transaction_type = data.get('txn_type')
         transaction.item = data.get('txn_item')
         transaction.assigned_to = data.get('assigned_to', transaction.assigned_to)
+        old_amount = transaction.amount
         transaction.amount = float(data.get('txn_amount'))
+        if 'category_id' in data:
+            category_id = int(data['category_id']) if data.get('category_id') else None
+            category = family_get(Category, category_id) if category_id else None
+            if category_id and category is None:
+                raise ValueError('Invalid category selected')
+            if category is not None or not transaction.splits:
+                transaction.category_id = category.id if category else None
+                transaction.head_budget = category.head_budget if category else None
+                transaction.sub_budget = category.sub_budget if category else None
         vendor_id = int(data['vendor_id']) if data.get('vendor_id') else None
         transaction.vendor_id = family_get(Vendor, vendor_id).id if vendor_id else None
         transaction.is_fixed = data.get('txn_fixed') == '1'
         transaction.is_paid = data.get('txn_paid') == '1'
+        TransactionSplitService.guard_amount_change(transaction, old_amount, data)
+        TransactionSplitService.apply_from_form(transaction, data)
         if transaction.bank_transaction_id:
             CreditCardPaymentSyncService.sync_payment_to_bank_transaction(transaction)
         CreditCardStatementService.refresh_after_changes(
@@ -440,6 +453,11 @@ class CreditCardService:
                 db.session.flush()
                 transaction.bank_transaction_id = bank_transaction.id
             transactions.append(transaction)
+
+        if TransactionSplitService.is_enabled(data):
+            if len(transactions) > 1:
+                raise ValueError('Recurring batches cannot be split. Create the first one, then split it.')
+            TransactionSplitService.set_splits(transactions[0], TransactionSplitService.parse_lines(data))
 
         CreditCardStatementService.refresh_after_changes(
             [card_id], preserve_ids=[transaction.id for transaction in transactions],

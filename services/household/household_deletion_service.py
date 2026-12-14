@@ -21,7 +21,7 @@ HOUSEHOLD_TABLES = (
     'activity_attendees', 'activities',
     'planned_meals', 'meals',
     'calendar_events',
-    'expense_calendar_entries', 'plan_items', 'trips', 'trip_schedules', 'trip_templates', 'fuel_records',
+    'expense_calendar_entries', 'plan_items', 'transaction_splits', 'trips', 'trip_schedules', 'trip_templates', 'fuel_records',
     'loan_term_changes', 'loan_payments', 'pension_snapshots',
     'credit_card_promotions', 'expenses', 'income', 'income_changes', 'credit_card_transactions',
     'balances', 'monthly_account_balances', 'daily_childcare_activities',

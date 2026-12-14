@@ -311,6 +311,21 @@ From your CREDIT CARD TRANSACTIONS sheet
 - `recurring_occurrence_date`: Scheduled date the generated charge fulfils; stays fixed if the user moves the charge's date
 - `is_paid`, `is_fixed`: Reconciliation and regeneration controls
 - `applied_apr`, `is_promotional_rate`: Interest audit fields
+- `splits`: Optional `TransactionSplit` lines (purchases only)
+
+### 5a. **TransactionSplit** (transaction_splits.py)
+Divides one bank `Transaction` or card `CreditCardTransaction` into category lines.
+- `family_id`: Household security boundary
+- `transaction_id` / `credit_card_transaction_id`: Exactly one parent (check constraint `ck_transaction_splits_one_parent`); lines are deleted with the parent
+- `category_id`: Line category
+- `amount`: Signed like the parent; all lines sum to the parent amount
+- `description`, `assigned_to`, `sort_order`: Per-line note, person and display order
+- Plan items link to a line through `plan_items.transaction_split_id` (ON DELETE SET NULL)
+
+The parent keeps its full amount, so balances are unaffected. Its `category_id` is the largest line's category.
+Reports use `parent.category_lines` (from `models.transaction_splits.category_lines`), which returns the lines for a split
+row and the row itself otherwise. Lines have no `owner_id`; they inherit visibility from their parent.
+Transfers, card payments, loan, expense-claim, forecast and other system-managed rows cannot be split.
 
 ## Loan & Mortgage Models
 
@@ -647,6 +662,7 @@ columns, indexes, and constraints.
 | `transactions.py` | `Transaction` / `transactions` |
 | `credit_cards.py` | `CreditCard` / `credit_cards`, `CreditCardPromotion` / `credit_card_promotions` |
 | `credit_card_transactions.py` | `CreditCardTransaction` / `credit_card_transactions` |
+| `transaction_splits.py` | `TransactionSplit` / `transaction_splits` |
 | `loans.py`, `loan_payments.py`, `loan_term_changes.py` | `Loan` / `loans`, `LoanPayment` / `loan_payments`, `LoanTermChange` / `loan_term_changes` |
 | `mortgage.py`, `mortgage_payments.py` | `MortgageProduct` / `mortgage_products`, `Mortgage` / `mortgages`, `MortgageSnapshot` / `mortgage_snapshots`, `MortgagePayment` / `mortgage_payments` |
 | `vehicles.py`, `fuel.py`, `trips.py` | `Vehicle` / `vehicles`, `FuelRecord` / `fuel_records`, `Trip` / `trips` |

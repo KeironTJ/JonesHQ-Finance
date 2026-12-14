@@ -1,0 +1,99 @@
+{#
+  Split editor shared by the bank and credit-card transaction forms.
+
+  Expects: categories, plan_items, split_lines, split_block_reason, split_people,
+  split_amount_input (id of the visible absolute-amount input) and
+  split_type_select (optional id of a type select; splitting is only offered for "Purchase").
+  Optional: split_editor_id (default "splitEditor"), split_category_select (default
+  "category_id") and split_editor_class, for embedding a second editor such as a quick-edit modal.
+#}
+{% set editor_id = split_editor_id|default('splitEditor', true) %}
+{% set toggle_id = 'split_enabled' if editor_id == 'splitEditor' else editor_id ~ '_enabled' %}
+{% set show_plan_links = can_access_section('plans') %}
+{% macro split_row(line=None) %}
+<div class="split-line row g-2 align-items-end" data-split-line>
+    <div class="col-12 col-lg-3">
+        <label class="form-label small mb-1">Category *</label>
+        <select class="form-select form-select-sm" name="split_category_id" required>
+            <option value="">Select category...</option>
+            {% for category in categories %}
+            <option value="{{ category.id }}" {% if line and line.category_id == category.id %}selected{% endif %}>{{ category.head_budget }} > {{ category.sub_budget }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-6 col-lg-2">
+        <label class="form-label small mb-1">Amount (£) *</label>
+        <input type="number" class="form-control form-control-sm" name="split_amount" step="0.01" min="0.01"
+               inputmode="decimal" required value="{{ '%.2f'|format(line.amount) if line else '' }}" data-split-amount>
+    </div>
+    <div class="col-6 col-lg-2">
+        <label class="form-label small mb-1">Person</label>
+        <select class="form-select form-select-sm" name="split_assigned_to">
+            <option value="">Same as transaction</option>
+            {% if line and line.assigned_to and line.assigned_to not in split_people %}
+            <option value="{{ line.assigned_to }}" selected>{{ line.assigned_to }}</option>
+            {% endif %}
+            {% for person_name in split_people %}
+            <option value="{{ person_name }}" {% if line and line.assigned_to == person_name %}selected{% endif %}>{{ person_name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-12 col-lg">
+        <label class="form-label small mb-1">Note</label>
+        <input type="text" class="form-control form-control-sm" name="split_description" maxlength="255"
+               value="{{ line.description if line else '' }}" placeholder="e.g. Groceries">
+    </div>
+    {% if show_plan_links %}
+    <div class="col-10 col-lg-2">
+        <label class="form-label small mb-1">Plan item</label>
+        <select class="form-select form-select-sm" name="split_plan_item_id">
+            <option value="">None</option>
+            {% for plan_item in plan_items %}
+            <option value="{{ plan_item.id }}" {% if line and line.plan_item_id == plan_item.id %}selected{% endif %}>{{ plan_item.plan.title }} · {{ plan_item.title }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% else %}
+    <input type="hidden" name="split_plan_item_id" value="{{ line.plan_item_id if line and line.plan_item_id else '' }}">
+    {% endif %}
+    <div class="col-2 col-lg-auto">
+        <button type="button" class="btn btn-sm btn-outline-danger" data-split-remove title="Remove line" aria-label="Remove line">
+            <i class="bi bi-x-lg"></i>
+        </button>
+    </div>
+</div>
+{% endmacro %}
+
+<div class="card mb-3 form-subsection split-editor {{ split_editor_class|default('', true) }}" id="{{ editor_id }}" data-split-editor
+     data-amount-input="{{ split_amount_input }}"
+     data-category-select="{{ split_category_select|default('category_id', true) }}"
+     {% if split_type_select %}data-type-select="{{ split_type_select }}"{% endif %}>
+    <input type="hidden" name="split_submitted" value="1">
+    <div class="card-header">
+        <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="{{ toggle_id }}" name="split_enabled" value="1"
+                   {% if split_lines %}checked{% endif %} {% if split_block_reason %}disabled{% endif %}>
+            <label class="form-check-label" for="{{ toggle_id }}">
+                <strong><i class="bi bi-diagram-3 me-1"></i>Split transaction</strong>
+                <small class="d-block text-muted">Divide this amount across categories, people or plan items. The account balance uses the full amount.</small>
+            </label>
+        </div>
+        <div class="small text-muted mt-1" data-split-blocked {% if not split_block_reason %}hidden{% endif %}>
+            <i class="bi bi-info-circle"></i> <span data-split-blocked-text>{{ split_block_reason or 'Only card purchases can be split.' }}</span>
+        </div>
+    </div>
+    <div class="card-body" data-split-body hidden>
+        <div class="d-flex flex-column gap-3" data-split-list>
+            {% for line in split_lines %}{{ split_row(line) }}{% endfor %}
+        </div>
+        <template data-split-template>{{ split_row() }}</template>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+            <button type="button" class="btn btn-sm btn-outline-primary" data-split-add>
+                <i class="bi bi-plus-lg"></i> Add line
+            </button>
+            <span class="badge fs-6" data-split-remaining aria-live="polite"></span>
+        </div>
+        <div class="alert alert-danger mt-3 mb-0" data-split-save-error role="alert" tabindex="-1" hidden></div>
+        <div class="form-text">Line amounts are entered as positive values and take the transaction's direction. The largest line's category is used as the main category.</div>
+    </div>
+</div>

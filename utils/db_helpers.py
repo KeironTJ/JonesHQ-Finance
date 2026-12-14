@@ -246,6 +246,20 @@ def _apply_visibility(model, query):
         ).correlate(model).exists()
         conditions.append(visible_recurring_payment)
 
+    if getattr(model, '__tablename__', None) == 'transaction_splits':
+        from models.credit_card_transactions import CreditCardTransaction
+        from models.transactions import Transaction
+
+        # A split line is exactly as visible as the bank or card row it divides.
+        visible_bank_parent = _apply_visibility(Transaction, Transaction.query.filter(
+            Transaction.id == model.transaction_id, Transaction.family_id == model.family_id,
+        )).correlate(model).exists()
+        visible_card_parent = _apply_visibility(CreditCardTransaction, CreditCardTransaction.query.filter(
+            CreditCardTransaction.id == model.credit_card_transaction_id,
+            CreditCardTransaction.family_id == model.family_id,
+        )).correlate(model).exists()
+        conditions.append(or_(visible_bank_parent, visible_card_parent))
+
     entry = _inherited_visibility_models().get(model)
     if entry:
         fk_name, parent_model = entry

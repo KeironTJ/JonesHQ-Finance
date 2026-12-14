@@ -9,7 +9,7 @@ from models import (
     Account, Balance, CreditCard, CreditCardPromotion, CreditCardTransaction,
     Expense, Family, FamilyInvite, FuelRecord, HouseholdInvite, Income, IncomeChange, Loan,
     LoanPayment, LoanTermChange, MonthlyAccountBalance, Pension, PensionSnapshot,
-    Plan, PlanItem, RecurringIncome, RecurringPayment, Transaction, Trip, TripSchedule, TripTemplate,
+    Plan, PlanItem, RecurringIncome, RecurringPayment, Transaction, TransactionSplit, Trip, TripSchedule, TripTemplate,
     User, UserRecoveryCode, UserSession, Vehicle,
 )
 from models.family import HouseholdMembership
@@ -43,13 +43,15 @@ DOMAIN_CHILDREN = (
     (TripSchedule, Vehicle, 'vehicle_id'),
     (TripTemplate, Vehicle, 'vehicle_id'),
     (ExpenseCalendarEntry, Expense, 'expense_id'),
+    (TransactionSplit, Transaction, 'transaction_id'),
+    (TransactionSplit, CreditCardTransaction, 'credit_card_transaction_id'),
 )
 DELETE_ORDER = (
     RewardPointEntry, RewardRequest, RewardGoal, RewardJob,
     HouseholdTask, TaskList,
     ActivityAttendee,
     CalendarEvent,
-    ExpenseCalendarEntry, PlanItem, Trip, TripSchedule, TripTemplate, FuelRecord, LoanTermChange, LoanPayment,
+    ExpenseCalendarEntry, PlanItem, TransactionSplit, Trip, TripSchedule, TripTemplate, FuelRecord, LoanTermChange, LoanPayment,
     PensionSnapshot, CreditCardPromotion, Expense, Income, IncomeChange, CreditCardTransaction, Balance,
     MonthlyAccountBalance, Transaction, RecurringPayment,
     RecurringIncome, Plan, Vehicle, Pension, Loan, CreditCard, Account,
@@ -97,7 +99,8 @@ class AccountDeletionService:
             rows = db.session.execute(select(model.id, model.family_id).where(model.owner_id == user.id))
             plan[model.__table__] = dict(rows.all())
         for child, parent, foreign_key in DOMAIN_CHILDREN:
-            parents = plan[parent.__table__]
+            # Grandchildren (e.g. split lines) only appear when their parent had rows.
+            parents = plan.get(parent.__table__)
             if not parents:
                 continue
             rows = db.session.execute(select(

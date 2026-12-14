@@ -150,6 +150,10 @@
                             </div>
                         </div>
 
+                        {% with split_people=assignment_options, split_amount_input='ccAmountDisplay', split_type_select='txn_type' %}
+                        {% include 'transactions/_split_editor.html' %}
+                        {% endwith %}
+
                         {% if can_access_section('plans') %}
                         <div class="card mb-3 form-subsection transaction-plan-link-section">
                             <div class="card-header"><h5 class="mb-0"><i class="bi bi-journal-check me-2"></i>Plan link</h5></div>
@@ -361,4 +365,5 @@ document.addEventListener('DOMContentLoaded', function () {
     if (occInput) { occInput.addEventListener('input', updateRecurringPreview); }
 });
 </script>
+<script src="{{ url_for('static', filename='js/split_editor.js') }}"></script>
 {% endblock %}

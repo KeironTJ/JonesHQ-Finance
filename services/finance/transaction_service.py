@@ -5,6 +5,7 @@ from dateutil.relativedelta import relativedelta
 
 from extensions import db
 from models.transactions import Transaction
+from models.transaction_splits import TransactionSplit
 from models.credit_card_transactions import CreditCardTransaction
 from models.expenses import Expense
 from models.loan_payments import LoanPayment
@@ -16,6 +17,7 @@ from models.loans import Loan
 from services.finance.payday_service import PaydayService
 from services.finance.credit_card_statement_service import CreditCardStatementService
 from services.finance.credit_card_payment_sync_service import CreditCardPaymentSyncService
+from services.finance.transaction_split_service import TransactionSplitService
 from utils import db_helpers
 from utils.db_helpers import family_get, family_get_or_404, family_query
 
@@ -50,14 +52,17 @@ class TransactionService:
                 if end_date:
                     query = query.filter(Transaction.transaction_date <= datetime.strptime(end_date, '%Y-%m-%d').date())
             if category_id:
-                query = query.filter(Transaction.category_id == category_id)
+                query = query.filter(db.or_(
+                    Transaction.category_id == category_id,
+                    Transaction.splits.any(TransactionSplit.category_id == category_id),
+                ))
             for txn in paid_filter(query, Transaction).all():
                 transactions.append({
                     'id': f'bank_{txn.id}', 'raw_id': txn.id, 'source': 'Bank Account',
                     'source_type': 'bank', 'source_id': txn.account_id,
                     'source_name': txn.account.name if txn.account else 'Unknown',
                     'date': txn.transaction_date, 'description': txn.description,
-                    'category': f'{txn.category.head_budget} > {txn.category.sub_budget}' if txn.category else '',
+                    'category': TransactionService._category_label(txn, txn.category),
                     'amount': float(txn.amount),
                     'balance': float(txn.running_balance) if txn.running_balance else None,
                     'vendor': txn.vendor.name if txn.vendor else '',
@@ -73,14 +78,17 @@ class TransactionService:
             if cc_end:
                 query = query.filter(CreditCardTransaction.date <= cc_end)
             if category_id:
-                query = query.filter(CreditCardTransaction.category_id == category_id)
+                query = query.filter(db.or_(
+                    CreditCardTransaction.category_id == category_id,
+                    CreditCardTransaction.splits.any(TransactionSplit.category_id == category_id),
+                ))
             for txn in paid_filter(query, CreditCardTransaction).all():
                 transactions.append({
                     'id': f'cc_{txn.id}', 'raw_id': txn.id, 'source': 'Credit Card',
                     'source_type': 'credit_card', 'source_id': txn.credit_card_id,
                     'source_name': txn.credit_card.card_name if txn.credit_card else 'Unknown',
                     'date': txn.date, 'description': txn.item,
-                    'category': f'{txn.head_budget} > {txn.sub_budget}' if txn.head_budget else '',
+                    'category': TransactionService._category_label(txn, txn.category),
                     'amount': float(txn.amount),
                     'balance': float(txn.balance) if txn.balance else None,
                     'vendor': '', 'type': txn.transaction_type, 'is_paid': txn.is_paid,
@@ -134,6 +142,16 @@ class TransactionService:
             'next_payday_period': next_period,
             'selected_payday_period': payday_period,
         }
+    @staticmethod
+    def _category_label(txn, category):
+        if txn.splits:
+            return f'Split ({len(txn.splits)} lines)'
+        if category is not None:
+            return f'{category.head_budget} > {category.sub_budget}'
+        if getattr(txn, 'head_budget', None):
+            return f'{txn.head_budget} > {txn.sub_budget}'
+        return ''
+
     @staticmethod
     def _int_value(data, key):
         value = data.get(key)
@@ -229,6 +247,10 @@ class TransactionService:
             ))
 
         db.session.add_all(transactions)
+        if TransactionSplitService.is_enabled(data):
+            if len(transactions) > 1:
+                raise ValueError('Recurring batches cannot be split. Create the first one, then split it.')
+            TransactionSplitService.set_splits(transactions[0], TransactionSplitService.parse_lines(data))
         db.session.commit()
         return transactions
 
@@ -242,8 +264,12 @@ class TransactionService:
             account_id, category_id, vendor_id
         )
         old_account_id = transaction.account_id
+        old_amount = transaction.amount
         transaction.account_id = account_id
-        transaction.category_id = category_id
+        if category_id is not None or not (
+            transaction.splits or TransactionSplitService.is_enabled(data)
+        ):
+            transaction.category_id = category_id
         transaction.vendor_id = vendor_id
         transaction.amount = float(data.get('amount'))
         if transaction.recurring_payment_id and not transaction.recurring_occurrence_date:
@@ -265,6 +291,8 @@ class TransactionService:
         transaction.day_name = data.get('day_name', '').strip() or transaction.transaction_date.strftime('%a')
         transaction.payday_period = data.get('payday_period_override', '').strip() or PaydayService.get_period_for_date(transaction.transaction_date)
         transaction.updated_at = datetime.now()
+        TransactionSplitService.guard_amount_change(transaction, old_amount, data)
+        TransactionSplitService.apply_from_form(transaction, data)
 
         linked_account_id = None
         if transaction.linked_transaction_id:
@@ -525,12 +553,21 @@ class TransactionService:
         preserved_payments = set()
         updated = 0
 
+        if operation and operation_value is not None and family_query(Transaction).filter(
+            Transaction.id.in_(transaction_ids), Transaction.splits.any(),
+        ).first():
+            raise ValueError(
+                'Some selected transactions are split. Change their amounts from the full edit form '
+                'so the split lines stay balanced.'
+            )
+
         for transaction_id in transaction_ids:
             transaction = family_get(Transaction, transaction_id)
             if not transaction:
                 continue
             affected_accounts.add(transaction.account_id)
-            if category_id:
+            # A split row's category comes from its lines, so a bulk category leaves it alone.
+            if category_id and not transaction.splits:
                 transaction.category_id = category_id
             if vendor_id:
                 transaction.vendor_id = vendor_id

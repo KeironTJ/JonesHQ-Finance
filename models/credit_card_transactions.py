@@ -69,6 +69,20 @@ class CreditCardTransaction(db.Model):
     bank_transaction = db.relationship('Transaction', foreign_keys=[bank_transaction_id])
     vendor = db.relationship('Vendor')
     linked_cc_transaction = db.relationship('CreditCardTransaction', foreign_keys=[linked_cc_transaction_id], remote_side=[id])
+    category = db.relationship('Category')
+    splits = db.relationship(
+        'TransactionSplit', back_populates='credit_card_transaction', cascade='all, delete-orphan',
+        order_by='TransactionSplit.sort_order',
+    )
+
+    @property
+    def is_split(self):
+        return bool(self.splits)
+
+    @property
+    def category_lines(self):
+        from models.transaction_splits import category_lines
+        return category_lines(self)
     
     @staticmethod
     def recalculate_card_balance(credit_card_id, commit=True):

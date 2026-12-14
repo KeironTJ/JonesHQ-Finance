@@ -260,3 +260,44 @@ def test_bulk_monthly_transactions_skips_existing_summary(app, family, monkeypat
 
     assert len(created) == 1
     assert calls == [(2026, 1, child_two.id, 2)]
+
+
+def test_monthly_transaction_is_split_per_club_and_kept_in_sync(app, family, monkeypatch):
+    from services.finance.transaction_service import TransactionService
+
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account = Account(family_id=family.id, name='Current', account_type='Current')
+    category = Category(family_id=family.id, name='Childcare', head_budget='Childcare',
+                        sub_budget='Ivy', category_type='expense')
+    db.session.add_all([account, category])
+    db.session.commit()
+    child = ChildcareService.create_child({'name': 'Ivy', 'category_id': str(category.id)})
+    breakfast = ChildcareService.create_activity_type(child.id, {'name': 'Breakfast Club', 'cost': '5.00'})
+    dance = ChildcareService.create_activity_type(
+        child.id, {'name': 'Dance', 'cost': '12.50', 'provider': 'Emily Grace'})
+    for day in (5, 6, 7):
+        ChildcareService.update_daily_activity(date(2026, 1, day), child.id, breakfast.id, True)
+    ChildcareService.update_daily_activity(date(2026, 1, 8), child.id, dance.id, True)
+
+    transaction = ChildcareService.create_monthly_transaction(2026, 1, child.id, account.id)
+
+    assert transaction.amount == Decimal('-27.50')
+    assert [(s.amount, s.description, s.assigned_to, s.category_id) for s in transaction.splits] == [
+        (Decimal('-15.00'), 'Breakfast Club (3 days)', 'Ivy', category.id),
+        (Decimal('-12.50'), 'Dance - Emily Grace (1 day)', 'Ivy', category.id),
+    ]
+
+    # Saving the bank row's edit form keeps the childcare lines.
+    TransactionService.update_transaction(transaction.id, {
+        'account_id': str(account.id), 'category_id': str(category.id),
+        'transaction_date': transaction.transaction_date.isoformat(),
+        'amount': '-27.50', 'description': transaction.description, 'split_submitted': '1',
+    })
+    db.session.commit()
+    assert len(transaction.splits) == 2
+
+    # Syncing after a schedule change rebuilds the lines; one club left means no split.
+    ChildcareService.update_daily_activity(date(2026, 1, 8), child.id, dance.id, False)
+    ChildcareService.update_monthly_transaction(transaction.id, child.id, Decimal('15.00'))
+    assert transaction.amount == Decimal('-15.00')
+    assert transaction.splits == []

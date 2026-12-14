@@ -51,6 +51,7 @@ TABLE_OVERRIDES = {
         'amount': Decimal('-1'),
         'recurring_payment_id': FOREIGN_ID,
     },
+    'transaction_splits': {'transaction_id': FOREIGN_ID, 'credit_card_transaction_id': None},
 }
 
 

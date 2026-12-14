@@ -44,6 +44,11 @@ class PlanLinkService:
             raise ValueError('Choose a valid family member or assignment label.')
 
     @staticmethod
+    def _reject_split(transaction):
+        if transaction.splits:
+            raise ValueError('This transaction is split. Link plan items to its split lines from the edit form.')
+
+    @staticmethod
     def sync(transaction, data):
         PlanLinkService.validate_form(data)
         item_id = data.get('plan_item_id') or data.get('item_id')
@@ -71,12 +76,14 @@ class PlanLinkService:
                 linked_item.transaction = None
             return None
 
+        PlanLinkService._reject_split(transaction)
         for linked_item in family_query(PlanItem).filter(
             PlanItem.transaction_id == transaction.id,
             PlanItem.id != item.id,
         ).all():
             linked_item.transaction = None
         item.credit_card_transaction = None
+        item.transaction_split = None
         item.transaction = transaction
         return item
 
@@ -110,11 +117,13 @@ class PlanLinkService:
                 linked_item.credit_card_transaction = None
             return None
 
+        PlanLinkService._reject_split(transaction)
         for linked_item in family_query(PlanItem).filter(
             PlanItem.credit_card_transaction_id == transaction.id,
             PlanItem.id != item.id,
         ).all():
             linked_item.credit_card_transaction = None
         item.transaction = None
+        item.transaction_split = None
         item.credit_card_transaction = transaction
         return item
