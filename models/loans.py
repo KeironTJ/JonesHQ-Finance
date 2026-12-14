@@ -22,6 +22,13 @@ class Loan(db.Model):
     # Default Payment Account
     default_payment_account_id = db.Column(db.Integer, db.ForeignKey('accounts.id'), nullable=True)
 
+    # Lender used as the vendor on generated payment transactions
+    vendor_id = db.Column(
+        db.Integer,
+        db.ForeignKey('vendors.id', name='fk_loans_vendor_id_vendors'),
+        nullable=True,
+    )
+
     # Weekend adjustment rule for payment dates: 'previous' (roll back to Friday),
     # 'next' (roll forward to Monday), or 'none' (leave as-is).
     weekend_adjustment = db.Column(db.String(10), nullable=True, default='none')
@@ -37,6 +44,7 @@ class Loan(db.Model):
     payments = db.relationship('LoanPayment', backref='loan', lazy=True)
     transactions = db.relationship('Transaction', backref='loan', lazy=True)
     default_payment_account = db.relationship('Account', foreign_keys=[default_payment_account_id])
+    vendor = db.relationship('Vendor', foreign_keys=[vendor_id])
     term_changes = db.relationship('LoanTermChange', back_populates='loan',
                                    order_by='LoanTermChange.effective_date', lazy=True)
     owner = db.relationship('User', foreign_keys=[owner_id])

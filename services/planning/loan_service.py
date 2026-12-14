@@ -103,6 +103,7 @@ class LoanService:
                 if data.get('default_payment_account_id') else None
             ),
             weekend_adjustment=data.get('weekend_adjustment', 'none'),
+            vendor_id=LoanService.resolve_vendor_id(data.get('vendor_id')),
             is_active=data.get('is_active') == 'on',
             owner_id=db_helpers.get_current_user_id() if data.get('visibility') == 'private' else None,
         )
@@ -115,6 +116,45 @@ class LoanService:
             commit=True,
         )
         return loan, payments
+
+    @staticmethod
+    def resolve_vendor_id(raw_vendor_id):
+        """Return a validated household vendor id, or None when blank."""
+        if not raw_vendor_id:
+            return None
+        vendor = family_get(Vendor, int(raw_vendor_id))
+        if not vendor:
+            raise ValueError('Selected vendor was not found.')
+        return vendor.id
+
+    @staticmethod
+    def payment_item(loan, period):
+        return f'{loan.name} - Period {period}'
+
+    @staticmethod
+    def sync_unpaid_transaction_details(loan):
+        """Apply the loan's current vendor and name to linked unpaid bank transactions."""
+        payments = family_query(LoanPayment).filter(
+            LoanPayment.loan_id == loan.id,
+            LoanPayment.is_paid == False,  # noqa: E712
+            LoanPayment.bank_transaction_id.isnot(None),
+        ).all()
+        vendor_id = loan.vendor_id or LoanService._get_or_create_name_vendor(loan).id
+        for payment in payments:
+            bank_txn = family_get(Transaction, payment.bank_transaction_id)
+            if bank_txn:
+                bank_txn.vendor_id = vendor_id
+                bank_txn.description = f'Loan Payment - {loan.name}'
+                bank_txn.item = LoanService.payment_item(loan, payment.period)
+
+    @staticmethod
+    def _get_or_create_name_vendor(loan):
+        vendor = family_query(Vendor).filter_by(name=loan.name).first()
+        if not vendor:
+            vendor = Vendor(family_id=loan.family_id, name=loan.name)
+            db.session.add(vendor)
+            db.session.flush()
+        return vendor
 
     @staticmethod
     def _adjust_for_weekend(date_obj, adjustment):
@@ -319,7 +359,7 @@ class LoanService:
 
         Skips if loan has no default_payment_account_id, or if the payment already
         has a bank_transaction_id.  Gets/creates a "Loans > {loan.name}" category
-        and a Vendor named after the loan.
+        and uses loan.vendor_id (falling back to a Vendor named after the loan).
 
         Args:
             loan_id:    ID of the Loan.
@@ -361,12 +401,8 @@ class LoanService:
             db.session.add(loan_category)
             db.session.flush()
         
-        # Find or create vendor for this loan
-        vendor = family_query(Vendor).filter_by(name=loan.name).first()
-        if not vendor:
-            vendor = Vendor(family_id=loan.family_id, name=loan.name)
-            db.session.add(vendor)
-            db.session.flush()
+        # Use the loan's chosen vendor, else one named after the loan
+        vendor_id = loan.vendor_id or LoanService._get_or_create_name_vendor(loan).id
         
         # Calculate computed fields
         payday_period = PaydayService.get_period_for_date(loan_payment.date)
@@ -380,11 +416,11 @@ class LoanService:
             account_id=loan.default_payment_account_id,
             category_id=loan_category.id,
             loan_id=loan_id,
-            vendor_id=vendor.id,
+            vendor_id=vendor_id,
             transaction_date=loan_payment.date,
             amount=-float(loan_payment.payment_amount),  # Negative = expense (money out)
             description=f"Loan Payment - {loan.name}",
-            item=f"Period {loan_payment.period}",
+            item=LoanService.payment_item(loan, loan_payment.period),
             payment_type='Direct Debit',
             is_paid=loan_payment.is_paid,
             year_month=year_month,
@@ -630,7 +666,7 @@ class LoanService:
                 bank_transaction.transaction_date = payment.date
                 bank_transaction.amount = -payment.payment_amount
                 bank_transaction.description = f'Loan Payment - {loan.name}'
-                bank_transaction.item = f'Period {payment.period}'
+                bank_transaction.item = LoanService.payment_item(loan, payment.period)
                 bank_transaction.year_month = payment.date.strftime('%Y-%m')
                 bank_transaction.week_year = (
                     f'{payment.date.isocalendar()[1]:02d}-{payment.date.year}'

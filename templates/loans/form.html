@@ -20,7 +20,7 @@
                         <i class="bi bi-lock-fill fs-5 mt-1"></i>
                         <div>
                             <strong>Live loan — schedule fields are locked.</strong><br>
-                            This loan has payments already marked as paid. Only the name, payment account, weekend
+                            This loan has payments already marked as paid. Only the name, lender, payment account, weekend
                             adjustment and active status can be changed here.
                             To change rates, payment amount or term, use
                             <a href="{{ url_for('loans.detail', id=loan.id) }}#termChangeBody" class="alert-link">Apply Term Change</a>
@@ -44,6 +44,20 @@
                                 <small class="text-muted">E.g., "EE", "JN Bank", "Loft Loan"</small>
                             </div>
 
+                            <!-- Lender / Vendor -->
+                            <div class="col-md-6 mb-3">
+                                <label for="vendor_id" class="form-label">Lender / Vendor</label>
+                                <select class="form-select" id="vendor_id" name="vendor_id">
+                                    <option value="">-- Use loan name --</option>
+                                    {% for vendor in vendors %}
+                                    <option value="{{ vendor.id }}" {% if loan and loan.vendor_id == vendor.id %}selected{% endif %}>{{ vendor.name }}</option>
+                                    {% endfor %}
+                                </select>
+                                <small class="text-muted">Vendor shown on the linked payment transactions.</small>
+                            </div>
+                        </div>
+
+                        <div class="row">
                             <!-- Loan Value -->
                             <div class="col-md-6 mb-3">
                                 <label for="loan_value" class="form-label">Loan Amount <span class="text-danger">*</span></label>
@@ -59,9 +73,7 @@
                                 </div>
                                 <small class="text-muted">Original loan amount borrowed</small>
                             </div>
-                        </div>
 
-                        <div class="row">
                             <!-- Current Balance -->
                             <div class="col-md-6 mb-3">
                                 <label for="current_balance" class="form-label">Current Balance</label>
@@ -78,7 +90,9 @@
                                 </div>
                                 <small class="text-muted">Current outstanding balance</small>
                             </div>
+                        </div>
 
+                        <div class="row">
                             <!-- Annual APR -->
                             <div class="col-md-6 mb-3">
                                 <label for="annual_apr" class="form-label">Annual APR (%) <span class="text-danger">*</span></label>
@@ -91,9 +105,7 @@
                                        {{ 'readonly disabled' if loan and has_paid_payments else 'required' }}>
                                 <small class="text-muted">Annual interest rate (0.00 for 0% loans)</small>
                             </div>
-                        </div>
 
-                        <div class="row">
                             <!-- Monthly Payment -->
                             <div class="col-md-6 mb-3">
                                 <label for="monthly_payment" class="form-label">Monthly Payment <span class="text-danger">*</span></label>
@@ -109,7 +121,9 @@
                                 </div>
                                 <small class="text-muted">Fixed monthly payment amount</small>
                             </div>
+                        </div>
 
+                        <div class="row">
                             <!-- Term in Months -->
                             <div class="col-md-6 mb-3">
                                 <label for="term_months" class="form-label">Term (Months) <span class="text-danger">*</span></label>
@@ -122,9 +136,7 @@
                                        {{ 'readonly disabled' if loan and has_paid_payments else 'required' }}>
                                 <small class="text-muted">Total loan term in months</small>
                             </div>
-                        </div>
 
-                        <div class="row">
                             <!-- Start Date -->
                             <div class="col-md-6 mb-3">
                                 <label for="start_date" class="form-label">Start Date <span class="text-danger">*</span></label>
@@ -135,22 +147,6 @@
                                        value="{{ loan.start_date.strftime('%Y-%m-%d') if loan else '' }}"
                                        {{ 'readonly disabled' if loan and has_paid_payments else 'required' }}>
                                 <small class="text-muted">First payment date</small>
-                            </div>
-
-                            <!-- Is Active -->
-                            <div class="col-md-6 mb-3">
-                                <label class="form-label d-block">Status</label>
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" 
-                                           type="checkbox" 
-                                           id="is_active" 
-                                           name="is_active"
-                                           {{ 'checked' if not loan or loan.is_active else '' }}>
-                                    <label class="form-check-label" for="is_active">
-                                        Active Loan
-                                    </label>
-                                </div>
-                                <small class="text-muted">Inactive loans are hidden from summaries</small>
                             </div>
                         </div>
 
@@ -201,6 +197,22 @@
                                     <option value="private" {% if loan and loan.is_private %}selected{% endif %}>Private (only me)</option>
                                 </select>
                                 <small class="text-muted">Private hides this loan and its payment schedule from other family members. If paid from a shared account, the payment transactions still appear there for everyone.</small>
+                            </div>
+
+                            <!-- Is Active -->
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label d-block">Status</label>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" 
+                                           type="checkbox" 
+                                           id="is_active" 
+                                           name="is_active"
+                                           {{ 'checked' if not loan or loan.is_active else '' }}>
+                                    <label class="form-check-label" for="is_active">
+                                        Active Loan
+                                    </label>
+                                </div>
+                                <small class="text-muted">Inactive loans are hidden from summaries</small>
                             </div>
                         </div>
 

@@ -5,6 +5,7 @@ from models.loan_payments import LoanPayment
 from models.loan_term_changes import LoanTermChange
 from models.accounts import Account
 from models.transactions import Transaction
+from models.vendors import Vendor
 from extensions import db
 from services.planning.loan_service import LoanService
 from services.finance.balance_service import BalanceService
@@ -87,7 +88,8 @@ def add():
             return redirect(url_for('loans.add'))
     
     accounts = family_query(Account).order_by(Account.name).all()
-    return render_template('loans/form.html', loan=None, accounts=accounts, has_paid_payments=False)
+    vendors = family_query(Vendor).order_by(Vendor.name).all()
+    return render_template('loans/form.html', loan=None, accounts=accounts, vendors=vendors, has_paid_payments=False)
 
 
 @loans_bp.route('/<int:id>')
@@ -160,6 +162,7 @@ def edit(id):
             # Always-editable metadata fields
             loan.name = request.form['name']
             loan.default_payment_account_id = default_payment_account_id
+            loan.vendor_id = LoanService.resolve_vendor_id(request.form.get('vendor_id'))
             loan.weekend_adjustment = request.form.get('weekend_adjustment', 'none')
             loan.is_active = request.form.get('is_active') == 'on'
             loan.owner_id = get_current_user_id() if request.form.get('visibility') == 'private' else None
@@ -194,6 +197,7 @@ def edit(id):
                 flash(f'Loan "{loan.name}" updated — schedule regenerated ({len(payments)} payments).', 'success')
             else:
                 # Live loan — metadata only, schedule unchanged
+                LoanService.sync_unpaid_transaction_details(loan)
                 db.session.commit()
                 flash(f'Loan "{loan.name}" details updated. To change rates or payment amounts, use Apply Term Change.', 'success')
 
@@ -204,7 +208,8 @@ def edit(id):
             flash(f'Error updating loan: {str(e)}', 'danger')
 
     accounts = family_query(Account).order_by(Account.name).all()
-    return render_template('loans/form.html', loan=loan, accounts=accounts, has_paid_payments=has_paid_payments)
+    vendors = family_query(Vendor).order_by(Vendor.name).all()
+    return render_template('loans/form.html', loan=loan, accounts=accounts, vendors=vendors, has_paid_payments=has_paid_payments)
 
 
 @loans_bp.route('/<int:id>/delete', methods=['POST'])
