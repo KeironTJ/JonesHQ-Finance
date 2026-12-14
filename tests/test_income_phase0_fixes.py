@@ -14,7 +14,6 @@ from models.recurring_income import RecurringIncome
 from models.transactions import Transaction
 from models.users import User
 from services.finance.income_forecast_service import (
-    DEFAULT_FORECAST_YEARS,
     IncomeForecastService,
 )
 from services.finance.income_service import IncomeService
@@ -391,11 +390,17 @@ def test_household_owner_cannot_make_another_members_income_private(scoped, user
 
 # --- Generation cap / validation ---------------------------------------------------
 
-def test_generation_never_exceeds_horizon(scoped):
-    recurring = _template(start_date=date.today().replace(day=1).isoformat())
+def test_generation_never_exceeds_horizon(scoped, monkeypatch):
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 14)
+
+    monkeypatch.setattr('services.finance.income_forecast_service.date', FixedDate)
+    recurring = _template(start_date='2026-12-01')
     generated = IncomeForecastService.generate_missing_income(recurring.id, end_date=date(9999, 1, 1))
-    assert generated[-1].pay_date <= date.today() + relativedelta(years=DEFAULT_FORECAST_YEARS)
-    assert generated[-1].pay_date > date.today() + relativedelta(years=DEFAULT_FORECAST_YEARS, months=-1)
+    assert IncomeForecastService.forecast_horizon() == date(2031, 12, 14)
+    assert generated[-1].pay_date == date(2031, 11, 14)
 
 
 def test_monthly_generation_keeps_horizon_month_open_until_payday(scoped, monkeypatch):

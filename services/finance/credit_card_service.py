@@ -125,11 +125,11 @@ class CreditCardService:
             plan_item.credit_card_transaction = None
         card_id = transaction.credit_card_id
         account_id = None
+        bank_transaction = None
         if transaction.bank_transaction_id:
             bank_transaction = family_get(Transaction, transaction.bank_transaction_id)
             if bank_transaction:
                 account_id = bank_transaction.account_id
-                db.session.delete(bank_transaction)
 
         linked_card_id = None
         if transaction.linked_cc_transaction_id:
@@ -148,6 +148,8 @@ class CreditCardService:
                 db.session.delete(linked_txn)
 
         db.session.delete(transaction)
+        if bank_transaction:
+            db.session.delete(bank_transaction)
         CreditCardStatementService.refresh_after_changes([card_id, linked_card_id])
         BalanceService.recalculate(account_ids=[account_id], commit=False)
         db.session.commit()

@@ -474,14 +474,14 @@ class CreditCardStatementService:
         ).all()
 
         for cc_payment in cc_payments:
-            # Delete the bank transaction linked to the CC payment
-            if cc_payment.bank_transaction_id:
-                bank_txn = family_get(Transaction, cc_payment.bank_transaction_id)
-                if bank_txn:
-                    db.session.delete(bank_txn)
-                    count += 1
+            bank_txn = (family_get(Transaction, cc_payment.bank_transaction_id)
+                        if cc_payment.bank_transaction_id else None)
+            # Loading split lines during deletion can flush pending deletes.
             db.session.delete(cc_payment)
             count += 1
+            if bank_txn:
+                db.session.delete(bank_txn)
+                count += 1
 
         db.session.delete(stmt)
         count += 1
