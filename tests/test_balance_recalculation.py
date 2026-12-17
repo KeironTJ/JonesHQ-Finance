@@ -105,3 +105,25 @@ def test_balance_service_deduplicates_and_commits_related_balances_once(
     assert len(commits) == 1
     assert db.session.get(Account, account.id).balance == Decimal('-10')
     assert db.session.get(CreditCard, card.id).current_balance == Decimal('-20')
+
+
+def test_card_running_balance_applies_same_day_payments_before_purchases(app, family, monkeypatch):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    card = _card(family.id)
+    opening, purchase, payment = (
+        CreditCardTransaction(family_id=family.id, credit_card_id=card.id, date=when,
+                              transaction_type=kind, amount=Decimal(amount), is_paid=True)
+        for when, kind, amount in (
+            (date(2026, 1, 1), 'Purchase', '-300'),
+            (date(2026, 1, 2), 'Purchase', '-100'),
+            (date(2026, 1, 2), 'Payment', '300'),
+        )
+    )
+    db.session.add_all([opening, purchase, payment])
+    db.session.commit()
+
+    BalanceService.recalculate(credit_card_ids=[card.id])
+
+    assert payment.balance == Decimal('0.00')
+    assert purchase.balance == Decimal('-100.00')
+    assert purchase.credit_available == Decimal('900.00')

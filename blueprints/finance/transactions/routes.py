@@ -28,6 +28,7 @@ from models.vendors import Vendor
 from models.credit_card_transactions import CreditCardTransaction
 from models.credit_cards import CreditCard
 from models.loan_payments import LoanPayment
+from utils.ledger_order import ledger_order
 from models.loans import Loan
 from models.settings import Settings
 from models.users import User
@@ -428,11 +429,9 @@ def index():
         elif is_paid_filter == 'pending':
             query = query.filter(Transaction.is_paid == False)
     
-    # Match the running balance's date and ID order, reversing both for newest first.
-    if sort_order == 'desc':
-        query = query.order_by(Transaction.transaction_date.desc(), Transaction.id.desc())
-    else:
-        query = query.order_by(Transaction.transaction_date.asc(), Transaction.id.asc())
+    query = query.order_by(*ledger_order(
+        Transaction.transaction_date, Transaction.amount, Transaction.id, descending=sort_order == 'desc'
+    ))
     
     # Get paginated results
     pagination = query.options(selectinload(Transaction.splits)).paginate(page=page, per_page=per_page, error_out=False)
@@ -489,7 +488,7 @@ def index():
         acct_txns = family_query(Transaction).filter(
             Transaction.account_id == acct_id,
             Transaction.transaction_date <= max_date,
-        ).order_by(Transaction.transaction_date.asc(), Transaction.id.asc()).all()
+        ).order_by(*ledger_order(Transaction.transaction_date, Transaction.amount, Transaction.id)).all()
         running = Decimal('0')
         for t in acct_txns:
             running += Decimal(str(t.amount))

@@ -37,6 +37,7 @@ from models.settings import Settings
 from extensions import db
 from utils import db_helpers
 from utils.db_helpers import family_query
+from utils.ledger_order import ledger_order, ledger_sort_key
 
 # Module-level cache: year -> set of bank holiday dates (England & Wales)
 _bank_holiday_cache: dict[int, set] = {}
@@ -341,7 +342,7 @@ class PaydayService:
                 Transaction.account_id == account_id,
                 Transaction.transaction_date <= last_period_end,
             )
-            .order_by(Transaction.transaction_date)
+            .order_by(*ledger_order(Transaction.transaction_date, Transaction.amount, Transaction.id))
             .options(selectinload(Transaction.splits))
             .all()
         )
@@ -376,7 +377,7 @@ class PaydayService:
             # Rolling balance & minimum within the period
             current = period_opening
             min_balance = period_opening
-            for txn in sorted(txns, key=lambda t: t.transaction_date):
+            for txn in sorted(txns, key=lambda t: ledger_sort_key(t.transaction_date, t.amount, t.id)):
                 current += Decimal(str(txn.amount))
                 if current < min_balance:
                     min_balance = current

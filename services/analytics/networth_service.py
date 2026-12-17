@@ -50,6 +50,11 @@ from extensions import db
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from utils.db_helpers import family_query, family_get_or_404
+from utils.ledger_order import ledger_order
+
+_CARD_LEDGER_DESC = ledger_order(
+    CreditCardTransaction.date, CreditCardTransaction.amount, CreditCardTransaction.id, descending=True
+)
 
 
 class NetWorthService:
@@ -107,7 +112,7 @@ class NetWorthService:
             latest_txn = family_query(CreditCardTransaction).filter_by(
                 credit_card_id=card.id,
                 is_paid=True
-            ).order_by(CreditCardTransaction.date.desc(), CreditCardTransaction.id.desc()).first()
+            ).order_by(*_CARD_LEDGER_DESC).first()
             if latest_txn:
                 balance = float(latest_txn.balance)
                 cc_details.append({'name': card.card_name, 'balance': balance, 'owed': abs(balance) if balance < 0 else 0})
@@ -260,10 +265,7 @@ class NetWorthService:
             if target_date <= today:
                 query = query.filter(CreditCardTransaction.is_paid == True)
             
-            latest_txn = query.order_by(
-                CreditCardTransaction.date.desc(), 
-                CreditCardTransaction.id.desc()
-            ).first()
+            latest_txn = query.order_by(*_CARD_LEDGER_DESC).first()
             
             if latest_txn:
                 balance = float(latest_txn.balance)

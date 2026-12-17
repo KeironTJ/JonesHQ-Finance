@@ -7,6 +7,7 @@ from models.credit_cards import CreditCard
 from models.credit_card_transactions import CreditCardTransaction
 from models.transactions import Transaction
 from utils import db_helpers
+from utils.ledger_order import ledger_order
 
 
 class BalanceService:
@@ -55,16 +56,15 @@ class BalanceService:
             credit_card_id=credit_card_id,
             family_id=card.family_id,
         ).order_by(
-            CreditCardTransaction.date.asc(), CreditCardTransaction.id.asc()
+            *ledger_order(CreditCardTransaction.date, CreditCardTransaction.amount, CreditCardTransaction.id)
         ).all()
 
-        running_balance = 0.0
+        running_balance = Decimal('0')
+        credit_limit = Decimal(str(card.credit_limit or 0))
         for transaction in transactions:
-            running_balance += float(transaction.amount)
-            transaction.balance = round(running_balance, 2)
-            transaction.credit_available = round(
-                float(card.credit_limit) - abs(running_balance), 2
-            )
+            running_balance += Decimal(str(transaction.amount))
+            transaction.balance = running_balance.quantize(Decimal('0.01'))
+            transaction.credit_available = (credit_limit - abs(running_balance)).quantize(Decimal('0.01'))
 
         paid_transactions = CreditCardTransaction.query.filter_by(
             credit_card_id=credit_card_id,

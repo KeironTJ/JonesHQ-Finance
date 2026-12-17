@@ -18,6 +18,10 @@ DIRECTORY_STRUCTURE.md) and [services/README.md](../services/README.md) for the 
 - `static/css/`, `static/js/`: put shared/reusable code here (e.g. `theme.css`, `main.js`).
   Page-only CSS/JS stays inline in that page's `extra_css`/`extra_js` block; only promote it to
   a dedicated `static/` file once it's reused across pages or big enough to need its own file.
+- **Ledger order.** Anything that builds a running/minimum balance or picks a "latest" row's
+  stored balance (bank or card) must order with `utils/ledger_order.py` — date, then credits
+  before debits, then id (`ledger_order(...)` for queries, `ledger_sort_key(...)` in Python).
+  Never order such rows by date alone or date + id.
 
 ## Household owner vs. site admin
 

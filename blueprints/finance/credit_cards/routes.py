@@ -18,6 +18,11 @@ from services.finance.payday_service import PaydayService
 from services.finance.transaction_split_service import TransactionSplitService
 from services.planning.plan_link_service import PlanLinkService
 from extensions import db
+from utils.ledger_order import ledger_order
+
+CARD_LEDGER_DESC = ledger_order(
+    CreditCardTransaction.date, CreditCardTransaction.amount, CreditCardTransaction.id, descending=True
+)
 from utils.assignment_helpers import get_assignment_options
 from utils.db_helpers import family_query, family_get, family_get_or_404, get_family_id
 
@@ -29,11 +34,10 @@ def index():
     
     # Calculate actual balance from paid transactions only for each card
     for card in cards:
-        # Get the latest PAID transaction (with consistent ordering)
         latest_paid = family_query(CreditCardTransaction).filter_by(
             credit_card_id=card.id,
             is_paid=True
-        ).order_by(CreditCardTransaction.date.desc(), CreditCardTransaction.id.desc()).first()
+        ).order_by(*CARD_LEDGER_DESC).first()
         
         if latest_paid:
             card.current_balance = latest_paid.balance
@@ -174,19 +178,15 @@ def detail(id):
     # Get transaction ID filter if provided
     transaction_id = request.args.get('txn_id', type=int)
     
-    # Get all transactions for this card
-    # Order by date DESC, then ID DESC for display (newest first)
-    # This ensures same-day transactions appear in reverse chronological order
+    # Newest first, exactly reversing the running-balance order.
     all_transactions = family_query(CreditCardTransaction).filter_by(
         credit_card_id=id
-    ).order_by(CreditCardTransaction.date.desc(), CreditCardTransaction.id.desc()).all()
+    ).order_by(*CARD_LEDGER_DESC).all()
 
-    # Calculate current balance from latest PAID transaction
-    # Must use same ordering as display (date DESC, id DESC) to get the truly latest
     latest_paid = family_query(CreditCardTransaction).filter_by(
         credit_card_id=id,
         is_paid=True
-    ).order_by(CreditCardTransaction.date.desc(), CreditCardTransaction.id.desc()).first()
+    ).order_by(*CARD_LEDGER_DESC).first()
     
     if latest_paid:
         card.current_balance = latest_paid.balance

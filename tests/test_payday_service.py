@@ -48,6 +48,32 @@ def test_year_summary_carries_balances_across_periods(app, family, monkeypatch):
     assert february['min_balance'] == 750
 
 
+def test_year_summary_applies_same_day_credits_before_debits(app, family, monkeypatch):
+    monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
+    account = Account(family_id=family.id, name='Joint', account_type='Joint', balance=0, is_active=True)
+    category = Category(family_id=family.id, name='Misc', head_budget='Misc', sub_budget='Misc',
+                        category_type='expense')
+    db.session.add_all([account, category])
+    db.session.flush()
+    # The bill has the lower id, so id order alone would dip to -400 before the salary lands.
+    for amount in ('-500', '2000'):
+        db.session.add(Transaction(
+            family_id=family.id, account_id=account.id, category_id=category.id,
+            amount=Decimal(amount), transaction_date=date(2026, 1, 15),
+        ))
+    db.session.add(Transaction(
+        family_id=family.id, account_id=account.id, category_id=category.id,
+        amount=Decimal('100'), transaction_date=date(2026, 1, 1),
+    ))
+    db.session.commit()
+
+    january = PaydayService.get_payday_summary_for_year(account.id, 2026)[0]
+
+    assert january['opening_balance'] == 100
+    assert january['min_balance'] == 100
+    assert january['rolling_balance'] == 1600
+
+
 def test_change_payday_rejects_zero_and_out_of_range(app, family, monkeypatch):
     monkeypatch.setattr('utils.db_helpers.get_family_id', lambda: family.id)
     for bad in ('0', 0, '32', 'abc'):

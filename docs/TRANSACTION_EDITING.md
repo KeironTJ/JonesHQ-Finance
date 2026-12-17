@@ -43,9 +43,13 @@ Recurring payments save the option for future generation and editing.
 
 The transaction list's Running column shows the balance of that account after
 each transaction, including earlier paid and pending entries hidden by filters
-or pagination. Balances follow transaction date, using transaction ID to break
-same-day ties. Newest first reverses the row order without changing any row's
-balance.
+or pagination. Balances follow the standard ledger order used across the app
+(`utils/ledger_order.py`): transaction date, then credits before debits on the
+same day, then transaction ID. Applying a day's credits first means same-day
+ordering never creates an artificial dip, so the dashboard's minimum balance
+matches the lowest balance shown here. Newest first reverses the row order
+without changing any row's balance. Credit card running balances use the same
+rule (payments before purchases on the same day).
 
 The account balance helper recalculates an account from its transaction
 amounts. In this application, positive amounts increase the account balance
