@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% from 'shared/_ui.html' import page_header %}
+{% block title %}My game stats{% endblock %}
+{% block content %}
+{{ page_header('My game stats', 'Your finished games in the selected household.') }}
+{% if rows %}
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead><tr><th scope="col">Game</th><th scope="col">Variant</th><th scope="col">Mode</th>
+            <th scope="col">Played</th><th scope="col">Wins</th><th scope="col">Total score</th>
+            <th scope="col">Best score</th><th scope="col">Best time (s)</th>
+        </tr></thead>
+        <tbody>
+        {% for row in rows if row.game in catalog %}
+        {% set game = catalog[row.game] %}
+        <tr><th scope="row"><a href="{{ url_for(game.endpoint) }}">{{ game.name }}</a></th>
+            <td>{{ dict(game.variants).get(row.variant, row.variant) }}</td>
+            <td>{{ dict(game.modes).get(row.mode, row.mode) }}</td>
+            <td>{{ row.played }}</td><td>{{ row.wins }}</td><td>{{ row.points }}</td>
+            <td>{{ row.best_score }}</td><td>{{ row.best_time if row.best_time is not none else '—' }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">Finish a game to see your stats here.</p>
+{% endif %}
+{% if recent %}
+<h2 class="h4 mt-4">Recent results</h2>
+<ul class="list-group">
+    {% for session in recent if session.game in catalog %}
+    {% set game = catalog[session.game] %}
+    <li class="list-group-item">
+        <a href="{{ url_for(game.key ~ '.play', session_id=session.id) }}">{{ game.name }}</a> —
+        {{ game.status_labels.get(session.status, 'Won' if session.status == 'won' else 'Lost') }}
+        {% if game.summary %} · {{ game.summary(session) }}{% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

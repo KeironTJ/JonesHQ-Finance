@@ -27,6 +27,9 @@
     <a class="btn btn-outline-primary" href="{{ url_for('household.calendar') }}"><i class="bi bi-calendar3" aria-hidden="true"></i> Calendar</a>
     <a class="btn btn-outline-primary" href="{{ url_for('household.reward_shop') }}"><i class="bi bi-gift" aria-hidden="true"></i> My rewards</a>
     <a class="btn btn-outline-primary" href="{{ url_for('household.reward_member', membership_id=viewer_id) }}"><i class="bi bi-star" aria-hidden="true"></i> My progress</a>
+    {% for module in navigation_modules if module.key == 'games' and module.can_open %}
+    <a class="btn btn-outline-primary" href="{{ url_for(module.home_endpoint) }}"><i class="bi bi-controller" aria-hidden="true"></i> Open Games</a>
+    {% endfor %}
 </nav>
 <section class="card mb-4" aria-label="My reward progress"><div class="card-body">
     <div class="day-points"><i class="bi bi-star-fill text-warning" aria-hidden="true"></i> {{ balance }} points ready to use</div>

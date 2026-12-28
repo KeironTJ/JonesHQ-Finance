@@ -17,21 +17,21 @@ pensions, mortgages, recurring payments, and net worth.
 ### Central Hub and workspaces
 
 Signed-in visits to `/` and sign-in without a valid local `next` destination open
-the user's default workspace: Central Hub (`/hub`) unless Finance (`/dashboard`)
-or Household Hub (`/household/`) is chosen under Personal preferences.
+the user's default workspace: Central Hub (`/central/`) unless Finance (`/finance/dashboard`),
+Household Hub (`/household/`) or Games (`/games`) is chosen under Personal preferences.
 Password, two-factor and passkey sign-in
 use the same landing rules. Explicit local destinations take precedence and still
 enforce their normal permissions. Detached accounts default to Account security.
 Household registration and invitation acceptance still lead to Central Hub.
 Managed children with Household Hub access instead start at **My day**
-(`/household/my-day`), regardless of saved workspace preferences; `/hub` shows
+(`/household/my-day`), regardless of saved workspace preferences; `/central/` shows
 the same child page. It uses London's date, all approved household activities,
 visible calendar events, their own assigned/personal tasks and reward progress.
 Earlier work stays separate, and completed jobs wait for adult approval.
 Explicit safe links still take precedence. Revoked Hub access falls back to
 Central; detached accounts still start at Account security.
 
-The hub opens Finance at `/dashboard`; existing Finance URLs are unchanged.
+The hub opens Finance at `/finance/dashboard`.
 Household Hub opens a manual calendar at `/household/`, with month and agenda
 views, all-day/timed events in Europe/London and separate edit/delete permissions.
 Shared events stay with the household when their creator leaves; private events
@@ -73,6 +73,26 @@ streaks and up to five goals per person celebrate progress. Behaviour ratings
 and external sharing remain future work; no old JonesHQ records or
 authentication are imported.
 No billing or subscription entitlement enforcement is introduced.
+
+### Games
+
+Play Wordle, Boggle, Sudoku, Nonograms, Minesweeper, 2048, Memory Match, Snake,
+Tetris and Connect Four. Household owners grant **Games** individually under
+**Central Settings → Household & people → Member access**. Grants start off,
+including for managed children, and apply only to the selected household.
+Search the library, resume saved puzzles and see your own results. The
+leaderboard defaults to your household (using member display names); switching
+to Global shows aggregate scores and times under pseudonyms, not account or
+household names. Game scores are separate from household reward points.
+Ranked Sudoku and Nonograms times include wall-clock time and hint/check penalties.
+Tetris retains the original browser simulation with server-side result plausibility
+checks, not full replay verification.
+
+Household owners can enable up to 10 reward points under **Games → Games
+settings**. Eligible Household Hub rewards participants earn the configured
+amount for their first win of a current daily puzzle each UTC day; unlimited
+and arcade play never award points. The default is 0 (off).
+Apply the database migrations before opening Games on an existing installation.
 
 The shared sidebar discovers available modules through the platform registry.
 Each module owns its overview label, sidebar template and page labels; Finance

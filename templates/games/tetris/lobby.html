@@ -1,0 +1,63 @@
+{% extends "games/game_base.html" %}
+{% block title %}Tetris · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/tetris/tetris.css') }}">{% endblock %}
+{% block game_content %}
+<div class="t-lobby-header">
+  <h1 class="t-logo">TETRIS</h1>
+  <p class="muted">Rotate and drop the falling pieces to complete lines. Every 10 lines the level goes up and the
+    pieces fall faster. Clear four at once for a <strong>Tetris</strong> — back-to-back Tetrises score 1.5×.</p>
+</div>
+
+<div class="t-level-grid">
+  {% for n in levels %}
+    <div class="t-level-card">
+      <div class="t-mini" aria-hidden="true">
+        {% set patterns = {
+          1: ['......', '......', '.t..oo', 'ttt.oo'],
+          5: ['......', 'l.....', 'l.ss.j', 'llssjj'],
+          10: ['i.....', 'i..zz.', 'izz.tt', 'izzttt'],
+        } %}
+        {% for row in patterns[n] %}{% for ch in row %}<span class="{{ 'b-' ~ ch if ch != '.' }}"></span>{% endfor %}{% endfor %}
+      </div>
+      <h3>Level {{ n }}</h3>
+      <p class="muted">{% if n == 1 %}Gentle start{% elif n == 5 %}Picking up speed{% else %}Fast from the first piece{% endif %}</p>
+      <p class="muted">Best: <strong>{{ best.get(n|string, 0) or 0 }}</strong></p>
+      {% if current_user.is_authenticated %}
+        <form method="post" action="{{ url_for('tetris.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="level" value="{{ n }}">
+          <button class="btn btn-primary" type="submit">Play</button>
+        </form>
+      {% else %}
+        <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.path) }}">Log in to play</a>
+      {% endif %}
+      <a class="small-link" href="{{ url_for('games.leaderboard', game='tetris', variant=n, mode='classic') }}">Leaderboard →</a>
+    </div>
+  {% endfor %}
+</div>
+
+<div class="panel t-help">
+  <h2 class="section-title">Controls</h2>
+  <div class="t-keys">
+    <div><kbd>←</kbd> <kbd>→</kbd><span>Move (hold to auto-repeat)</span></div>
+    <div><kbd>↓</kbd><span>Soft drop (+1 per cell)</span></div>
+    <div><kbd>Space</kbd><span>Hard drop (+2 per cell)</span></div>
+    <div><kbd>↑</kbd> <kbd>X</kbd><span>Rotate clockwise</span></div>
+    <div><kbd>Z</kbd> <kbd>Ctrl</kbd><span>Rotate counter-clockwise</span></div>
+    <div><kbd>C</kbd> <kbd>Shift</kbd><span>Hold piece (once per drop)</span></div>
+    <div><kbd>P</kbd> <kbd>Esc</kbd><span>Pause</span></div>
+  </div>
+  <h2 class="section-title">Scoring</h2>
+  <div class="t-keys">
+    <div><b>Single</b><span>100 × level</span></div>
+    <div><b>Double</b><span>300 × level</span></div>
+    <div><b>Triple</b><span>500 × level</span></div>
+    <div><b>Tetris</b><span>800 × level (1200 back-to-back)</span></div>
+  </div>
+  <p class="muted">On phones and tablets, on-screen buttons appear below the board.</p>
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='tetris') }}">View Tetris leaderboards →</a>
+</p>
+{% endblock %}

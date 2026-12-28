@@ -1,5 +1,19 @@
 # Database Schema Design for JonesHQ Finance
 
+### Games
+
+- `game_sessions` stores a play-through per player (`user_id`) and selected
+  household (`family_id`), including the variant, mode, JSON game state,
+  result, score, moves, duration, and timestamps. A non-null daily puzzle key
+  is unique per household, player, game, variant and mode. A revision column
+  prevents simultaneous game updates from silently overwriting each other.
+- `families.game_reward_points` defaults to zero and allows 0–10 points.
+  `reward_points.kind = 'game'` is distinct from chore approvals and manual
+  bonuses. A unique `game_session_id` makes the award idempotent; the unique
+  membership/day pair caps awards across games and variants. The ledger keeps
+  the point entry if its linked game session is deleted. Downgrading Games
+  preserves already-awarded balances by converting game credits to bonuses.
+
 ## Overview
 This document summarizes the implemented SQLAlchemy schema for the Flask
 application. The model modules and Flask-Migrate revision history are

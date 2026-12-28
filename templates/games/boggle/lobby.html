@@ -1,0 +1,78 @@
+{% extends "games/game_base.html" %}
+{% block title %}Boggle · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/boggle/boggle.css') }}">{% endblock %}
+{% macro size_button(value, label, mode, sub, cls='') %}
+  {% if current_user.is_authenticated %}
+    <form method="post" action="{{ url_for('boggle.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="size" value="{{ value }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <button class="size-btn {{ cls }}" type="submit">
+        <span class="mini-grid n{{ value }}">{% for _ in range(value | int * value | int) %}<i></i>{% endfor %}</span>
+        <span class="name">{{ label }}</span>
+        <span class="sub">{{ sub }}</span>
+        {% set b = best.get((mode, value)) %}
+        <span class="best">Best: {{ b ~ ' pts' if b is not none else '–' }}</span>
+      </button>
+    </form>
+  {% else %}
+    <a class="size-btn" href="{{ url_for('auth.login', next=request.path) }}">
+      <span class="mini-grid n{{ value }}">{% for _ in range(value | int * value | int) %}<i></i>{% endfor %}</span>
+      <span class="name">{{ label }}</span><span class="sub">Log in to play</span>
+    </a>
+  {% endif %}
+{% endmacro %}
+{% block game_content %}
+<div class="b-lobby-header">
+  <div class="b-logo">
+    {% for ch in 'WORD' %}<span style="--r: {{ [-6, 4, -3, 7][loop.index0] }}deg">{{ ch }}</span>{% endfor %}
+  </div>
+  <h1>Boggle</h1>
+  <p class="muted">Shake the dice, then find as many words as you can in {{ game_seconds // 60 }} minutes.</p>
+</div>
+
+<h2 class="section-title">📅 Daily boards</h2>
+<div class="size-grid">
+  {% for value, label in sizes %}
+    {% set s = daily_status.get(value) %}
+    {% if not s %}
+      {{ size_button(value, label, 'daily', 'Play today') }}
+    {% elif s.status == 'won' %}
+      {{ size_button(value, label, 'daily', '✓ ' ~ s.score ~ ' pts · target hit', 'won') }}
+    {% elif s.status == 'lost' %}
+      {{ size_button(value, label, 'daily', s.score ~ ' pts · target ' ~ s.state.target, 'lost') }}
+    {% elif not s.state.started %}
+      {{ size_button(value, label, 'daily', 'Play today') }}
+    {% else %}
+      {{ size_button(value, label, 'daily', 'Resume · ' ~ (seconds_left(s) | duration) ~ ' left', 'progress') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<h2 class="section-title">♾️ Unlimited</h2>
+<div class="size-grid">
+  {% for value, label in sizes %}
+    {% set s = saved.get(value) %}
+    {% if s and s.state.started %}
+      {{ size_button(value, label, 'random', 'Resume · ' ~ (seconds_left(s) | duration) ~ ' left', 'progress') }}
+    {% else %}
+      {{ size_button(value, label, 'random', 'New board') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<div class="b-rules">
+  <h2 class="section-title">How to play</h2>
+  <ul>
+    <li>Chain letters through <b>adjacent</b> dice (including diagonals) – each die once per word.</li>
+    <li>Drag across the dice, or just type the word and press <kbd>Enter</kbd>.</li>
+    <li>4×4 words need 3+ letters, 5×5 words need 4+. <b>Qu</b> is one die worth two letters.</li>
+    <li>Scoring: 3–4 letters 1 pt · 5 → 2 · 6 → 3 · 7 → 5 · 8 → 11. Words up to 8 letters count.</li>
+    <li>Each board has a points target – hit it before time runs out to win. Leaderboards rank your best score.</li>
+  </ul>
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='boggle') }}">View Boggle leaderboards →</a>
+</p>
+{% endblock %}

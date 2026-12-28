@@ -1,0 +1,41 @@
+{% extends "games/game_base.html" %}
+{% block title %}2048 · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/game2048/2048.css') }}">{% endblock %}
+{% block game_content %}
+<div class="g-lobby-header">
+  <h1 class="g-logo">2048</h1>
+  <p class="muted">Use the arrow keys (or swipe) to slide every tile. Matching numbers merge. Reach <strong>2048</strong>, then keep going for a high score.</p>
+</div>
+
+<div class="size-grid">
+  {% for n in sizes %}
+    {% set s = saved.get(n|string) %}
+    <div class="size-card">
+      <div class="preview" style="--size: {{ n }}">
+        {% for i in range(n * n) %}<span class="{{ ['t2','t4','t8','t16'][i % 4] if i % (n + 1) == 0 else '' }}"></span>{% endfor %}
+      </div>
+      <h3>{{ n }}×{{ n }}</h3>
+      <p class="muted">Best: <strong>{{ best.get(n|string, 0) }}</strong></p>
+      {% if current_user.is_authenticated %}
+        <form method="post" action="{{ url_for('game2048.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="size" value="{{ n }}">
+          {% if s %}
+            <button class="btn btn-primary" type="submit">Resume · {{ s.state.score }}</button>
+            <button class="btn btn-outline-secondary btn-sm" type="submit" name="restart" value="1"
+                    onclick="return confirm('End your saved {{ n }}×{{ n }} game (score {{ s.state.score }}) and start a new one?')">New game</button>
+          {% else %}
+            <button class="btn btn-primary" type="submit">Play</button>
+          {% endif %}
+        </form>
+      {% else %}
+        <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.path) }}">Log in to play</a>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='game2048') }}">View 2048 leaderboards →</a>
+</p>
+{% endblock %}

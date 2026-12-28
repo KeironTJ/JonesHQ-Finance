@@ -10,7 +10,7 @@ from utils.db_helpers import family_query
 
 ACTIVITY_TYPES = {
     'chores': 'Chores', 'rewards': 'Rewards', 'bonuses': 'Bonuses', 'deductions': 'Deductions',
-    'achievements': 'Achievements',
+    'achievements': 'Achievements', 'games': 'Games',
 }
 PAGE_SIZE = 50
 _LEDGER = {
@@ -20,6 +20,7 @@ _LEDGER = {
     'bonus': ('bonuses', 'award', 'Bonus'),
     'deduction': ('deductions', 'dash-circle', 'Deduction'),
     'milestone': ('achievements', 'trophy', 'Achievement bonus'),
+    'game': ('games', 'controller', 'Daily game reward'),
 }
 
 
@@ -148,7 +149,7 @@ class RewardActivityService:
 
     @staticmethod
     def chart(member_ids=None, weeks=12):
-        """Weekly points earned (chores, bonuses, achievements) against points spent or deducted."""
+        """Weekly points earned against points spent or deducted."""
         from services.household.reward_service import local_date
         today = datetime.now(LONDON).date()
         first = today - timedelta(days=today.weekday()) - timedelta(weeks=weeks - 1)
@@ -164,7 +165,7 @@ class RewardActivityService:
             index = (local_date(entry.created_at) - first).days // 7
             if not 0 <= index < weeks:
                 continue
-            if entry.kind in ('earned', 'bonus', 'milestone'):
+            if entry.kind in ('earned', 'bonus', 'milestone', 'game'):
                 earned[index] += entry.points
             elif entry.kind == 'deduction' or entry.kind == 'reserved' and entry.request_id not in declined:
                 spent[index] -= entry.points
@@ -177,7 +178,7 @@ class RewardActivityService:
         today = datetime.now(LONDON).date()
         week, month = utc_start(today - timedelta(days=today.weekday())), utc_start(today.replace(day=1))
         entries = family_query(RewardPointEntry).filter_by(membership_id=member.id).all()
-        gains = [row for row in entries if row.kind in ('earned', 'bonus', 'milestone')]
+        gains = [row for row in entries if row.kind in ('earned', 'bonus', 'milestone', 'game')]
         jobs = family_query(RewardJob).filter(
             RewardJob.membership_id == member.id, RewardJob.state.in_(('open', 'submitted')),
             RewardJob.task_id.isnot(None),

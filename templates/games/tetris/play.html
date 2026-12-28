@@ -1,0 +1,103 @@
+{% extends "games/game_base.html" %}
+{% block title %}Tetris (Level {{ session.variant }}) · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/tetris/tetris.css') }}">{% endblock %}
+{% block game_content %}
+<div class="t-wrap">
+  <div class="t-top">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('tetris.lobby') }}">← Lobby</a>
+    <h1 class="t-logo small">TETRIS</h1>
+    <button class="btn btn-outline-secondary btn-sm" id="pause-btn" type="button" title="Pause (P / Esc)">⏸ Pause</button>
+  </div>
+
+  <div class="t-game">
+    <aside class="t-side left">
+      <div class="t-box">
+        <span class="label">Hold</span>
+        <canvas id="hold" class="t-preview" width="120" height="80"></canvas>
+      </div>
+      <div class="t-box stats">
+        <div><span class="label">Score</span><b id="score">0</b></div>
+        <div><span class="label">Best</span><b id="best">{{ best }}</b></div>
+        <div><span class="label">Level</span><b id="level">{{ session.variant }}</b></div>
+        <div><span class="label">Lines</span><b id="lines">0</b></div>
+        <div><span class="label">Time</span><b id="time">0:00</b></div>
+      </div>
+      <div id="action" class="t-action"></div>
+    </aside>
+
+    <div class="t-board" id="board">
+      <canvas id="field"></canvas>
+      <div class="t-overlay" id="overlay">
+        <div class="t-overlay-card" id="overlay-card">
+          <h2 id="overlay-title">Ready?</h2>
+          <p id="overlay-text" class="muted">Starting at level {{ session.variant }}</p>
+          <div class="t-overlay-actions" id="overlay-actions">
+            <button class="btn btn-primary" id="start-btn" type="button">Start</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="t-side right">
+      <div class="t-box">
+        <span class="label">Next</span>
+        <canvas id="next" class="t-preview" width="120" height="330"></canvas>
+      </div>
+    </aside>
+  </div>
+
+  <div class="t-touch" id="touch">
+    <button type="button" data-act="hold">Hold</button>
+    <button type="button" data-act="ccw">⟲</button>
+    <button type="button" data-act="cw">⟳</button>
+    <button type="button" data-act="hard">⤓</button>
+    <button type="button" data-act="left">◀</button>
+    <button type="button" data-act="soft">▼</button>
+    <button type="button" data-act="right">▶</button>
+    <button type="button" data-act="pause">⏸</button>
+  </div>
+
+  <p class="muted hint">←/→ move · ↓ soft drop · Space hard drop · ↑/X rotate · Z/Ctrl rotate back · C/Shift hold · P/Esc pause</p>
+
+  <div class="t-modal hidden" id="result">
+    <div class="t-modal-card">
+      <h2 id="result-title">Game over</h2>
+      <p id="result-msg" class="muted"></p>
+      <div class="t-result-stats">
+        <div><b id="r-score">0</b><span>Score</span></div>
+        <div><b id="r-lines">0</b><span>Lines</span></div>
+        <div><b id="r-level">0</b><span>Level</span></div>
+        <div><b id="r-time">0:00</b><span>Time</span></div>
+        <div><b id="r-pieces">0</b><span>Pieces</span></div>
+        <div><b id="r-pps">0</b><span>Pieces / sec</span></div>
+      </div>
+      <div class="t-modal-actions">
+        <form method="post" action="{{ url_for('tetris.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="level" value="{{ session.variant }}">
+          <button class="btn btn-primary" type="submit" id="again-btn">Play again</button>
+        </form>
+        <a class="btn btn-outline-secondary" href="{{ url_for('games.leaderboard', game='tetris', variant=session.variant, mode='classic') }}">🏆 Leaderboard</a>
+        <a class="btn btn-outline-secondary" href="{{ url_for('tetris.lobby') }}">Lobby</a>
+      </div>
+    </div>
+  </div>
+  <div id="toast"></div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  window.TETRIS = {
+    beginUrl: "{{ url_for('tetris.api_begin', session_id=session.id) }}",
+    finishUrl: "{{ url_for('tetris.api_finish', session_id=session.id) }}",
+    startLevel: {{ session.state.start_level | int }},
+    finished: {{ 'true' if session.finished else 'false' }},
+    result: {{ {
+      'score': session.score, 'lines': session.moves, 'level': session.state.get('level', session.state.start_level),
+      'pieces': session.state.get('pieces', 0), 'duration_ms': session.state.get('duration_ms', 0),
+      'rejected': session.state.get('rejected'), 'status': session.status,
+    } | tojson }},
+  };
+</script>
+<script src="{{ url_for('static', filename='games/tetris/tetris.js') }}"></script>
+{% endblock %}

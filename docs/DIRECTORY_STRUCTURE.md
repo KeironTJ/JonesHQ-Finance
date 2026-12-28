@@ -22,6 +22,7 @@ Flask blueprints are grouped by their owning application layer, not by URL.
   `transactions/`, `vehicles/`, and `vendors/`.
 - `household/` - Household Hub module descriptor, calendar, event and meal routes,
   separate from Core membership administration and Finance childcare.
+- `games/` - Games platform descriptor, library, leaderboards and per-game blueprints.
 
 The application factory registers core once, then the platform registry registers
 available modules. Each available module contributes its overview label, sidebar
@@ -32,6 +33,7 @@ template. Existing URLs are unchanged; Python imports
 use the owning package directly, with no forwarding packages at the old paths.
 Templates retain their existing feature folders and shared base/design system.
 Household Hub owns `templates/household/` and uses the same shell and themes.
+Games owns `templates/games/` and game-specific assets under `static/games/`.
 Generate internal URLs with `url_for`, including JavaScript form actions and
 requests, so module and deployment prefixes are respected.
 
@@ -47,6 +49,7 @@ SQLAlchemy database models
 - `activities.py` - Household activities, child suggestions/reviews and member attendance
 - `forum.py` - Household discussions, attachments, reactions and notifications
 - `household_tasks.py` - Personal/shared task lists, member assignments and completion attribution
+- `games.py` - Household-scoped game sessions and recorded results
 - `rewards.py` - Shared-task chores, reward catalogue/requests, point ledger, goals, achievements and chore library
 - `childcare.py` - Childcare records and related entities
 - `credit_cards.py` - Credit card model
@@ -90,6 +93,8 @@ Domain-oriented business logic layer. See [`services/README.md`](../services/REA
 for the package map and compatibility-import policy.
 - `finance/` - Accounts, categories, transactions, recurring payments, payday, balances, income, vendors, credit cards, and expenses
 - `household/` - Family, managed-child access, calendar, meal/activity planning, tasks and childcare workflows
+- `games/` - Scoped session helpers, leaderboards, game rewards and the ten game engines.
+  Wordle and Boggle share bundled ENABLE-derived word lists; `wordfreq` is not a runtime dependency.
 - `household/planner_helpers.py` - Shared week/month date periods and navigation
 - `planning/` - Loans, mortgages, and pensions
 - `vehicles/` - Vehicles, fuel forecasting, and mileage

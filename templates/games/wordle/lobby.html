@@ -1,0 +1,68 @@
+{% extends "games/game_base.html" %}
+{% block title %}Wordle · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/wordle/wordle.css') }}">{% endblock %}
+{% macro length_button(n, mode, label, sub, cls='') %}
+  {% if current_user.is_authenticated %}
+    <form method="post" action="{{ url_for('wordle.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="length" value="{{ n }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <button class="length-btn {{ cls }}" type="submit">
+        <span class="len">{{ n }}</span><span class="lbl">{{ label }}</span><span class="sub">{{ sub }}</span>
+      </button>
+    </form>
+  {% else %}
+    <a class="length-btn" href="{{ url_for('auth.login', next=request.path) }}">
+      <span class="len">{{ n }}</span><span class="lbl">letters</span><span class="sub">Log in to play</span>
+    </a>
+  {% endif %}
+{% endmacro %}
+{% block game_content %}
+<div class="lobby-header">
+  <div class="mini-tiles">
+    {% for ch, c in [('W','correct'),('O','present'),('R','absent'),('D','correct'),('L','present'),('E','correct')] %}
+      <span class="mini-tile {{ c }}" style="animation-delay: {{ loop.index0 * 0.08 }}s">{{ ch }}</span>
+    {% endfor %}
+  </div>
+  <p class="muted">Guess the hidden word in {{ max_guesses }} tries. Every guess must be a real word.</p>
+</div>
+
+<h2 class="section-title">📅 Daily puzzles</h2>
+<p class="muted lobby-note">A new word every day for each length, the same for everyone.</p>
+<div class="length-grid">
+  {% for n in lengths %}
+    {% set s = daily_status.get(n|string) %}
+    {% if not s %}
+      {{ length_button(n, 'daily', 'letters', 'Play today') }}
+    {% elif s.status == 'won' %}
+      {{ length_button(n, 'daily', 'letters', '✓ Solved in ' ~ s.moves, 'won') }}
+    {% elif s.status == 'lost' %}
+      {{ length_button(n, 'daily', 'letters', '✗ Missed', 'lost') }}
+    {% else %}
+      {{ length_button(n, 'daily', 'letters', 'Resume · ' ~ s.moves ~ '/' ~ max_guesses, 'progress') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<h2 class="section-title">♾️ Unlimited</h2>
+<p class="muted lobby-note">Play as many random words as you like. Unfinished games are saved automatically.</p>
+<div class="length-grid">
+  {% for n in lengths %}
+    {% set s = saved.get(n|string) %}
+    {% if s %}
+      {{ length_button(n, 'random', 'letters', 'Resume · ' ~ s.moves ~ '/' ~ max_guesses, 'progress') }}
+    {% else %}
+      {{ length_button(n, 'random', 'letters', 'New game') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<div class="panel how-to">
+  <h3>How to play</h3>
+  <div class="how-row"><span class="mini-tile correct">A</span> is in the word and in the right spot.</div>
+  <div class="how-row"><span class="mini-tile present">B</span> is in the word but in the wrong spot.</div>
+  <div class="how-row"><span class="mini-tile absent">C</span> is not in the word.</div>
+  <p class="muted">Win with fewer guesses and longer words for more points: <code>(7 − guesses) × letters × 10</code>.</p>
+  <a href="{{ url_for('games.leaderboard', game='wordle') }}">View Wordle leaderboards →</a>
+</div>
+{% endblock %}

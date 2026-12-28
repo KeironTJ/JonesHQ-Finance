@@ -86,12 +86,19 @@ class RewardPointEntry(db.Model):
     __tablename__ = 'reward_points'
     __table_args__ = (
         db.CheckConstraint(
-            "(kind IN ('earned','returned','bonus','milestone') AND points > 0) "
+            "(kind IN ('earned','returned','bonus','milestone','game') AND points > 0) "
             "OR (kind IN ('reserved','deduction') AND points < 0)", name='ck_reward_points_kind',
         ),
         db.UniqueConstraint('job_id', name='uq_reward_points_job'),
         db.UniqueConstraint('request_id', 'kind', name='uq_reward_points_request_kind'),
         db.UniqueConstraint('unlock_id', name='uq_reward_points_unlock'),
+        db.UniqueConstraint('game_session_id', name='uq_reward_points_game_session'),
+        db.UniqueConstraint('membership_id', 'game_reward_day', name='uq_reward_points_game_day'),
+        db.CheckConstraint(
+            "(kind = 'game' AND game_reward_day IS NOT NULL) OR "
+            "(kind <> 'game' AND game_reward_day IS NULL AND game_session_id IS NULL)",
+            name='ck_reward_points_game_source',
+        ),
     )
 
     id = db.Column(db.Integer, primary_key=True)
@@ -103,6 +110,10 @@ class RewardPointEntry(db.Model):
     unlock_id = db.Column(db.Integer, db.ForeignKey(
         'reward_achievement_unlocks.id', ondelete='SET NULL', name='fk_reward_points_unlock_id',
     ))
+    game_session_id = db.Column(db.Integer, db.ForeignKey(
+        'game_sessions.id', ondelete='SET NULL', name='fk_reward_points_game_session',
+    ))
+    game_reward_day = db.Column(db.Date)
     kind = db.Column(db.String(10), nullable=False)
     points = db.Column(db.Integer, nullable=False)
     description = db.Column(db.String(256), nullable=False)

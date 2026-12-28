@@ -56,6 +56,9 @@ def family_references(db):
                     continue
                 for fk in column.foreign_keys:
                     target_table = fk.column.table
+                    # Players can belong to several households; users.family_id is only the legacy pointer.
+                    if table.name == 'game_sessions' and column.name == 'user_id':
+                        continue
                     if 'family_id' in target_table.c:
                         references.append((table, column, target_table, fk.column))
         _REFERENCES = references

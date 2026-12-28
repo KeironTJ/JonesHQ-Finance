@@ -60,6 +60,12 @@ def create_app(config_name=None):
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)
+
+    @app.before_request
+    def enforce_module_access():
+        from services.platform.module_access_service import ModuleAccessService
+        ModuleAccessService.enforce_request()
+
     csrf.init_app(app)
     limiter.init_app(app)
     
@@ -116,11 +122,6 @@ def create_app(config_name=None):
         if not current_user.is_authenticated:
             return redirect(url_for('auth.intro'))
         return redirect(LandingService.resolve(current_user))
-
-    @app.before_request
-    def enforce_module_access():
-        from services.platform.module_access_service import ModuleAccessService
-        ModuleAccessService.enforce_request()
 
     # ── Section-level access enforcement ──────────────────────────────────
     @app.before_request

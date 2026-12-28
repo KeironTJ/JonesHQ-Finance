@@ -5,13 +5,13 @@ from services.household.membership_service import HouseholdMembershipService
 
 
 class ModuleAccessService:
-    MODULE_LABELS = {'finance': 'Finance', 'household': 'Household Hub'}
+    MODULE_LABELS = {'finance': 'Finance', 'household': 'Household Hub', 'games': 'Games'}
 
     @staticmethod
     def can_access(user, module_key, family_id=None):
         if not user or not user.is_authenticated or not user.is_active:
             return False
-        if user.is_managed_child and module_key != 'household':
+        if user.is_managed_child and module_key not in ('household', 'games'):
             return False
         membership = HouseholdMembershipService.get_membership(user, family_id)
         return (

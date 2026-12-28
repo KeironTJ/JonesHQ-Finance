@@ -34,6 +34,10 @@ class Family(db.Model):
     rewards_defaults_seeded = db.Column(
         db.Boolean, nullable=False, default=False, server_default=db.false(),
     )
+    game_reward_points = db.Column(
+        db.Integer, db.CheckConstraint('game_reward_points BETWEEN 0 AND 10', name='ck_family_game_reward_points'),
+        nullable=False, default=0, server_default='0',
+    )
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), nullable=False)
 
     # Relationships

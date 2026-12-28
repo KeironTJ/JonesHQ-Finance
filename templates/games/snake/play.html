@@ -1,0 +1,79 @@
+{% extends "games/game_base.html" %}
+{% block title %}Snake ({{ speed_label }}) · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/snake/snake.css') }}">{% endblock %}
+{% block game_content %}
+<div class="sn-wrap">
+  <div class="sn-top-bar">
+    <div>
+      <h1 class="sn-logo small">🐍 Snake</h1>
+      <span class="muted">{{ speed_label }} · ×{{ multiplier }}</span>
+    </div>
+    <div class="sn-scores">
+      <div class="sn-score-box"><span class="label">Score</span><span id="score">0</span></div>
+      <div class="sn-score-box"><span class="label">Best</span><span id="best">{{ best }}</span></div>
+    </div>
+  </div>
+
+  <div class="sn-actions">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('snake.lobby') }}">← Lobby</a>
+    <span class="muted" id="apples">0 apples</span>
+    <button class="btn btn-outline-secondary btn-sm" id="pause-btn" type="button" title="Pause (Space / P)">⏸ Pause</button>
+  </div>
+
+  <div class="sn-board" id="board-wrap">
+    <canvas id="board" aria-label="Snake board"></canvas>
+
+    <div class="sn-overlay" id="overlay">
+      <div class="sn-countdown hidden" id="countdown"></div>
+      <div class="sn-panel" id="panel">
+        <h2 id="ov-title">Ready?</h2>
+        <p id="ov-text">Press <kbd>Space</kbd>, an arrow key or tap Start.</p>
+        <div class="sn-result hidden" id="result">
+          <div><b id="res-score">0</b><span>Score</span></div>
+          <div><b id="res-apples">0</b><span>Apples</span></div>
+          <div><b id="res-time">0:00</b><span>Time</span></div>
+        </div>
+        <div class="sn-overlay-actions">
+          <button class="btn btn-primary" id="start-btn" type="button">▶ Start</button>
+          <button class="btn btn-primary hidden" id="resume-btn" type="button">▶ Resume</button>
+          <form method="post" action="{{ url_for('snake.start') }}" id="again-form" class="hidden">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="speed" value="{{ session.variant }}">
+            <button class="btn btn-primary" type="submit">↻ Play again</button>
+          </form>
+          <a class="btn btn-outline-secondary hidden" id="lb-link"
+             href="{{ url_for('games.leaderboard', game='snake', variant=session.variant, mode='classic') }}">🏆 Leaderboard</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sn-dpad" id="dpad" aria-label="Direction pad">
+    <button type="button" data-dir="0" class="up" aria-label="Up">▲</button>
+    <button type="button" data-dir="3" class="left" aria-label="Left">◀</button>
+    <button type="button" data-dir="1" class="right" aria-label="Right">▶</button>
+    <button type="button" data-dir="2" class="down" aria-label="Down">▼</button>
+  </div>
+
+  <p class="muted sn-hint">Arrow keys / WASD or swipe to steer · Space or P to pause.</p>
+</div>
+<div id="sn-toast" role="status"></div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  window.SNAKE = {
+    seed: {{ session.state.get('seed', 0) }},
+    tickMs: {{ tick_ms }},
+    multiplier: {{ multiplier }},
+    finished: {{ 'true' if session.finished else 'false' }},
+    status: "{{ session.status }}",
+    score: {{ session.score }},
+    apples: {{ session.moves }},
+    duration: {{ session.duration or 0 }},
+    rejected: {{ 'true' if session.state.get('rejected') or session.state.get('abandoned') else 'false' }},
+    finishUrl: "{{ url_for('snake.api_finish', session_id=session.id) }}",
+  };
+</script>
+<script src="{{ url_for('static', filename='games/snake/snake_engine.js') }}"></script>
+<script src="{{ url_for('static', filename='games/snake/snake.js') }}"></script>
+{% endblock %}

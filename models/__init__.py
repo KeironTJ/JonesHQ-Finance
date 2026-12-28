@@ -22,6 +22,7 @@ from models.family import Family, FamilyInvite, HouseholdInvite, HouseholdMember
 from models.forum import ForumAttachment, ForumCategory, ForumMention, ForumNotification, ForumPost, ForumReaction, ForumTopic
 from models.family_assignment_labels import FamilyAssignmentLabel
 from models.fuel import FuelRecord
+from models.games import GameSession
 from models.income import Income
 from models.income_change import IncomeChange
 from models.recurring_income import RecurringIncome
@@ -91,6 +92,7 @@ __all__ = [
     'ForumTopic',
     'HouseholdMembership',
     'FuelRecord',
+    'GameSession',
     'Income',
     'IncomeChange',
     'RecurringIncome',

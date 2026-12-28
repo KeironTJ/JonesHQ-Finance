@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/games.css') }}">
+{% block game_css %}{% endblock %}
+{% endblock %}
+{% block content %}
+<div class="game-page">
+    <a class="btn btn-outline-secondary btn-sm mb-3" href="{{ url_for('games.index') }}"><i class="bi bi-arrow-left me-1"></i>Games library</a>
+    {% block game_content %}{% endblock %}
+</div>
+{% endblock %}

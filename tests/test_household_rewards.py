@@ -688,16 +688,20 @@ def test_reward_migration_round_trip_matches_models(app):
     from models import RewardAchievement, RewardAchievementUnlock, RewardChoreTemplate
     base = _load_migration(app, 'c27d3f9b456a_add_household_rewards.py')
     expansion = _load_migration(app, 'd4b8f2a61c37_expand_household_rewards.py')
+    games = _load_migration(app, '61f2c85b3a09_add_game_sessions.py')
+    game_rewards = _load_migration(app, 'c4d7e21a896b_add_game_rewards.py')
     models = (Reward, RewardJob, RewardPointEntry, RewardRequest, RewardGoal,
               RewardAchievement, RewardAchievementUnlock, RewardChoreTemplate)
     engine = sa.create_engine('sqlite://')
     with engine.begin() as connection:
         connection.execute(sa.text('PRAGMA foreign_keys=ON'))
-        for table in ('families', 'household_memberships', 'household_tasks'):
+        for table in ('families', 'users', 'household_memberships', 'household_tasks'):
             connection.execute(sa.text(f'CREATE TABLE {table} (id INTEGER PRIMARY KEY)'))
         with Operations.context(MigrationContext.configure(connection)):
             base.upgrade()
             expansion.upgrade()
+            games.upgrade()
+            game_rewards.upgrade()
             inspector = sa.inspect(connection)
             for model in models:
                 assert {row['name'] for row in inspector.get_check_constraints(model.__tablename__)} == {
@@ -710,12 +714,16 @@ def test_reward_migration_round_trip_matches_models(app):
                     model.__table__.columns.keys()
                 ), model.__tablename__
             assert connection.execute(sa.text('PRAGMA foreign_key_check')).all() == []
+            game_rewards.downgrade()
+            games.downgrade()
             expansion.downgrade()
             assert 'reward_achievements' not in sa.inspect(connection).get_table_names()
             base.downgrade()
             assert 'reward_jobs' not in sa.inspect(connection).get_table_names()
             base.upgrade()
             expansion.upgrade()
+            games.upgrade()
+            game_rewards.upgrade()
     engine.dispose()
 
 

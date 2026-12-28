@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% from 'shared/_ui.html' import page_header %}
+{% block title %}Games{% endblock %}
+{% block content %}
+{% call page_header('Games', 'Pick a puzzle, play an arcade game or pick up where you left off.') %}
+<a class="btn btn-outline-primary" href="{{ url_for('games.leaderboard') }}"><i class="bi bi-trophy me-1"></i>Leaderboards</a>
+{% endcall %}
+{% if in_progress %}
+<section class="mb-4" aria-labelledby="continue-title">
+    <h2 class="h4" id="continue-title">Continue playing</h2>
+    <div class="d-flex flex-wrap gap-2">
+        {% for session in in_progress if session.game in catalog %}
+        {% set game = catalog[session.game] %}
+        <a class="btn btn-outline-primary" href="{{ url_for(game.key ~ '.play', session_id=session.id) }}">
+            {{ game.name }} · {{ dict(game.variants).get(session.variant, session.variant) }} · {{ dict(game.modes).get(session.mode, session.mode) }}
+        </a>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+<form class="row g-2 align-items-end mb-4" method="get" role="search">
+    <div class="col-sm-5">
+        <label class="form-label" for="games-search">Search games</label>
+        <input class="form-control" type="search" id="games-search" name="q" value="{{ search }}">
+    </div>
+    <div class="col-sm-4">
+        <label class="form-label" for="games-category">Category</label>
+        <select class="form-select" name="category" id="games-category">
+            <option value="">All categories</option>
+            {% for item in categories %}
+            <option{% if category == item %} selected{% endif %}>{{ item }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-auto"><button class="btn btn-primary">Filter</button></div>
+</form>
+<div class="row g-3">
+    {% for game in games %}
+    <div class="col-sm-6 col-xl-4">
+        <article class="card h-100 mb-0">
+            <div class="card-body">
+                <span class="badge text-bg-secondary mb-2">{{ game.category }}</span>
+                <h2 class="h5"><span class="me-1" aria-hidden="true">{{ game.icon }}</span><a class="stretched-link" href="{{ url_for(game.endpoint) }}">{{ game.name }}</a></h2>
+                <p class="mb-0 text-muted">{{ game.description }}</p>
+            </div>
+        </article>
+    </div>
+    {% else %}
+    <p class="text-muted">No games match your filters.</p>
+    {% endfor %}
+</div>
+{% endblock %}

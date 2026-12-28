@@ -1,0 +1,68 @@
+{% extends "games/game_base.html" %}
+{% block title %}Connect Four · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/connect4/connect4.css') }}">{% endblock %}
+{% block game_content %}
+<div class="c4-lobby-header">
+  <div class="c4-logo" aria-hidden="true">
+    {% for p in ['r','y','r','y','','r','y','r'] %}<span class="{{ p }}"></span>{% endfor %}
+  </div>
+  <h1>Connect Four</h1>
+  <p class="muted">You are <strong class="red-text">red</strong>, the computer is <strong class="yellow-text">yellow</strong>.
+    Drop discs into the columns and get four in a row — across, down or diagonally — before the computer does.</p>
+</div>
+
+<div class="c4-level-grid">
+  {% for value, label in levels %}
+    {% set s = saved.get(value) %}
+    {% set rec = records.get(value) %}
+    <div class="c4-level-card {{ value }}">
+      <h3>{{ label }}</h3>
+      <p class="muted desc">
+        {% if value == 'easy' %}Plays loosely and misses chances.
+        {% elif value == 'medium' %}Never misses a win or a block.
+        {% else %}Looks a dozen moves ahead.{% endif %}
+      </p>
+      <p class="pts">Win <strong>{{ win_points[value] }}+</strong> pts · Draw {{ win_points[value] // 3 }}</p>
+      {% if rec %}
+        <div class="c4-record">
+          <span class="w" title="Wins">{{ rec.win }}<small>W</small></span>
+          <span class="d" title="Draws">{{ rec.draw }}<small>D</small></span>
+          <span class="l" title="Losses">{{ rec.loss }}<small>L</small></span>
+          <span class="p" title="Points">{{ rec.points }}<small>pts</small></span>
+        </div>
+      {% endif %}
+      {% if current_user.is_authenticated %}
+        {% if s %}
+          <form method="post" action="{{ url_for('connect4.start') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="level" value="{{ value }}">
+            <button class="btn btn-primary" type="submit">Resume · {{ s.moves }} move{{ '' if s.moves == 1 else 's' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('connect4.start') }}" class="c4-first">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="level" value="{{ value }}">
+            <input type="hidden" name="restart" value="1">
+            <button class="btn btn-outline-secondary btn-sm" type="submit" name="first" value="player"
+                    onclick="return confirm('Abandon your unfinished {{ label }} game? It will count as a loss.')">New · I go first</button>
+            <button class="btn btn-outline-secondary btn-sm" type="submit" name="first" value="computer"
+                    onclick="return confirm('Abandon your unfinished {{ label }} game? It will count as a loss.')">New · CPU first</button>
+          </form>
+        {% else %}
+          <form method="post" action="{{ url_for('connect4.start') }}" class="c4-first">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="level" value="{{ value }}">
+            <button class="btn btn-primary" type="submit" name="first" value="player">🔴 You go first</button>
+            <button class="btn btn-outline-secondary" type="submit" name="first" value="computer">🟡 Computer first</button>
+          </form>
+        {% endif %}
+      {% else %}
+        <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.path) }}">Log in to play</a>
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='connect4', variant='medium', mode='classic') }}">View Connect Four leaderboards →</a>
+</p>
+{% endblock %}

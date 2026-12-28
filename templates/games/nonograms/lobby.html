@@ -1,0 +1,63 @@
+{% extends "games/game_base.html" %}
+{% block title %}Nonograms · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/nonograms/nonograms.css') }}">{% endblock %}
+{% macro size_button(value, label, mode, sub, cls='') %}
+  {% if current_user.is_authenticated %}
+    <form method="post" action="{{ url_for('nonograms.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="size" value="{{ value }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <button class="size-btn s{{ value }} {{ cls }}" type="submit">
+        <span class="name">{{ label }}</span>
+        <span class="sub">{{ sub }}</span>
+        <span class="best">Best: {{ best.get(value) | duration }}</span>
+      </button>
+    </form>
+  {% else %}
+    <a class="size-btn s{{ value }}" href="{{ url_for('auth.login', next=request.path) }}">
+      <span class="name">{{ label }}</span><span class="sub">Log in to play</span>
+    </a>
+  {% endif %}
+{% endmacro %}
+{% block game_content %}
+<div class="n-lobby-header">
+  <div class="n-logo" aria-hidden="true">
+    {% for ch in '0110011111111110111000100' %}<span class="{{ 'on' if ch == '1' }}"></span>{% endfor %}
+  </div>
+  <h1>Nonograms</h1>
+  <p class="muted">Each number is a run of filled cells in that row or column, in order, separated by at least one gap.
+    Paint the hidden picture! Every puzzle can be solved by logic alone. Checks add 30s and hints add 60s.</p>
+</div>
+
+<h2 class="section-title">📅 Daily puzzles</h2>
+<div class="size-grid">
+  {% for value, label in sizes %}
+    {% set s = daily_status.get(value) %}
+    {% if not s %}
+      {{ size_button(value, label, 'daily', 'Play today') }}
+    {% elif s.status == 'won' %}
+      {{ size_button(value, label, 'daily', '✓ Solved in ' ~ (s.duration | duration), 'won') }}
+    {% elif s.status == 'lost' %}
+      {{ size_button(value, label, 'daily', '✗ Gave up', 'lost') }}
+    {% else %}
+      {{ size_button(value, label, 'daily', 'Resume · ' ~ (s.state.elapsed | duration), 'progress') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<h2 class="section-title">♾️ Unlimited</h2>
+<div class="size-grid">
+  {% for value, label in sizes %}
+    {% set s = saved.get(value) %}
+    {% if s %}
+      {{ size_button(value, label, 'random', 'Resume · ' ~ (s.state.elapsed | duration), 'progress') }}
+    {% else %}
+      {{ size_button(value, label, 'random', 'New puzzle') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='nonograms') }}">View Nonograms leaderboards →</a>
+</p>
+{% endblock %}

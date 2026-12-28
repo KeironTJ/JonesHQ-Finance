@@ -73,6 +73,7 @@ jobs:
       - name: Run PostgreSQL application and migration regressions
         run: >-
           python -m pytest -q
+          tests/games/test_platform.py
           tests/test_household_isolation.py
           tests/test_balance_recalculation.py
           tests/test_payday_service.py

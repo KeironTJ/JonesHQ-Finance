@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% from 'shared/_ui.html' import page_header %}
+{% block title %}Games settings{% endblock %}
+{% block content %}
+{{ page_header('Games settings', 'Games access is set individually in each household.') }}
+<section class="card mb-3">
+    <div class="card-body">
+        <h2 class="h5">Household reward points</h2>
+        <p>Eligible Household Hub rewards participants can earn points for their first daily puzzle win each UTC day. Unlimited play and arcade scores do not earn reward points.</p>
+        {% if current_user.is_household_owner %}
+        <form method="post" action="{{ url_for('games.update_rewards') }}" class="d-flex flex-wrap align-items-end gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div>
+                <label class="form-label" for="games-reward-points">Points per day (0 to turn off)</label>
+                <input class="form-control" id="games-reward-points" name="points" type="number" min="0" max="10" step="1" value="{{ points }}" required>
+            </div>
+            <button class="btn btn-primary">Save game rewards</button>
+        </form>
+        {% elif points %}
+        <p class="mb-0">This household awards {{ points }} point{{ '' if points == 1 else 's' }} per day.</p>
+        {% else %}
+        <p class="mb-0">Game rewards are off in this household.</p>
+        {% endif %}
+    </div>
+</section>
+{% if current_user.is_household_owner %}
+<a class="btn btn-outline-primary" href="{{ url_for('central.household_access') }}">Manage member access</a>
+{% endif %}
+{% endblock %}

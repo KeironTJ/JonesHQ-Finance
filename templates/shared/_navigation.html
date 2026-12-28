@@ -37,6 +37,12 @@
             {% else %}
             {{ nav_link('central.hub', 'Home', 'house-heart', exact=true) }}
             {% endif %}
+            {% for module in navigation_modules if module.key == 'games' and module.can_open %}
+            {{ nav_link(module.home_endpoint, 'Games', 'controller', exact=true) }}
+            {% if active_module and active_module.key == module.key %}
+                {% include module.navigation_template %}
+            {% endif %}
+            {% endfor %}
             {% else %}
             {{ nav_link('central.hub', 'Central Hub', 'grid', exact=true) }}
             {% for module in navigation_modules %}

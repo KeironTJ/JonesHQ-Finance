@@ -20,6 +20,7 @@ from models.calendar_event import CalendarEvent
 from models.meals import Meal, PlannedMeal
 from models.activities import Activity, ActivityAttendee
 from models.forum import ForumAttachment, ForumCategory, ForumMention, ForumNotification, ForumPost, ForumReaction, ForumTopic
+from models.games import GameSession
 from models.household_tasks import HouseholdTask, TaskList
 from models.rewards import (
     Reward, RewardAchievement, RewardAchievementUnlock, RewardChoreTemplate, RewardGoal, RewardJob,
@@ -98,6 +99,8 @@ def make_domains(owner, family_id, prefix):
         creator_membership_id=creator.id if creator else None,
         assigned_membership_id=creator.id if creator else None)
     member_id = creator.id if creator else None
+    if owner:
+        add(GameSession, family_id=family_id, user_id=owner.id, game='wordle', variant='5', mode='random')
     forum_category = add(ForumCategory, family_id=family_id, name=prefix)
     forum_topic = add(ForumTopic, family_id=family_id, title=prefix, category_id=forum_category.id,
                       creator_membership_id=member_id)

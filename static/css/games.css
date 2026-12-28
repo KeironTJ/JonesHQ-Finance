@@ -1,0 +1,25 @@
+.game-page {
+    --bg: var(--bg-page);
+    --panel: var(--bg-surface);
+    --panel-2: var(--bg-surface-2);
+    --border: var(--border-color);
+    --text: var(--text-primary);
+    --muted: var(--text-muted);
+    --green: #538d4e;
+    --yellow: #946c13;
+    --grey: #56565b;
+    --accent: var(--brand);
+    --danger: var(--bs-danger);
+    --radius: var(--radius-md, .75rem);
+    max-width: 68rem;
+    margin-inline: auto;
+}
+
+.game-page .hero { margin-bottom: 1.5rem; text-align: center; }
+.game-page .hero p, .game-page .muted { color: var(--muted); }
+.game-page .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+.game-page .badge.won { background: var(--green); color: #fff; }
+.game-page .badge.lost { background: var(--danger); color: #fff; }
+.game-page .badge.progress { display: inline-block; height: auto; background: var(--yellow); color: #fff; }
+.game-page .game-dialog { z-index: 1055; overflow: auto; }
+.game-page .hidden { display: none; }

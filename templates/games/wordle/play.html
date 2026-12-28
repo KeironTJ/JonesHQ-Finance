@@ -1,0 +1,55 @@
+{% extends "games/game_base.html" %}
+{% block title %}Wordle ({{ length }} letters) · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/wordle/wordle.css') }}">{% endblock %}
+{% block game_content %}
+<div class="game-wrap" style="--len: {{ length }}">
+  <div class="game-top">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('wordle.lobby') }}">← Lobby</a>
+    <div class="game-title">
+      <strong>{{ length }} letters</strong>
+      <span class="muted">· {{ 'Daily ' ~ session.puzzle_key if session.mode == 'daily' else 'Unlimited' }}</span>
+    </div>
+    {% if session.mode == 'random' %}
+      <button class="btn btn-outline-secondary btn-sm" id="forfeit" type="button">Give up</button>
+    {% else %}
+      <span style="width:70px"></span>
+    {% endif %}
+  </div>
+
+  <div id="toast"></div>
+  <div id="board" aria-live="polite"></div>
+  <div id="keyboard"></div>
+</div>
+
+<div id="result-modal" class="game-dialog hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">×</button>
+    <h2 id="result-title"></h2>
+    <p id="result-text"></p>
+    <div id="result-answer" class="answer-tiles"></div>
+    <div class="modal-actions">
+      <button class="btn btn-outline-secondary" id="share" type="button">📋 Copy result</button>
+      {% if session.mode == 'random' %}
+        <form method="post" action="{{ url_for('wordle.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="length" value="{{ length }}">
+          <input type="hidden" name="mode" value="random">
+          <button class="btn btn-primary" type="submit">Play again</button>
+        </form>
+      {% endif %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('wordle.lobby') }}">Lobby</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('games.leaderboard', game='wordle', variant=length, mode=session.mode) }}">🏆 Leaderboard</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  window.WORDLE = {
+    stateUrl: "{{ url_for('wordle.api_state', session_id=session.id) }}",
+    guessUrl: "{{ url_for('wordle.api_guess', session_id=session.id) }}",
+    forfeitUrl: "{{ url_for('wordle.api_forfeit', session_id=session.id) }}",
+  };
+</script>
+<script src="{{ url_for('static', filename='games/wordle/wordle.js') }}"></script>
+{% endblock %}

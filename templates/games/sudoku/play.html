@@ -1,0 +1,78 @@
+{% extends "games/game_base.html" %}
+{% block title %}Sudoku ({{ session.variant }}) · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/sudoku/sudoku.css') }}">{% endblock %}
+{% block game_content %}
+<div class="s-wrap">
+  <div class="s-top">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('sudoku.lobby') }}">← Lobby</a>
+    <div class="s-title">
+      <strong>{{ session.variant | capitalize }}</strong>
+      <span class="muted">· {{ 'Daily ' ~ session.puzzle_key if session.mode == 'daily' else 'Unlimited' }}</span>
+    </div>
+    <div class="timer-box">
+      <span id="timer">0:00</span>
+      <button class="icon-btn" id="pause" type="button" title="Pause (P)">⏸</button>
+    </div>
+  </div>
+  <div class="s-sub muted"><span id="penalty"></span></div>
+
+  <div class="s-main">
+    <div class="grid-holder">
+      <div class="grid" id="grid" tabindex="0" aria-label="Sudoku grid"></div>
+      <div class="paused hidden" id="paused">
+        <p>Paused</p>
+        <button class="btn btn-primary" id="resume" type="button">▶ Resume</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="tools">
+        <button class="tool" id="undo" type="button" title="Undo (Ctrl+Z)"><span>↶</span>Undo</button>
+        <button class="tool" id="erase" type="button" title="Erase (Backspace)"><span>⌫</span>Erase</button>
+        <button class="tool" id="notes" type="button" title="Notes (N)"><span>✎</span>Notes <em id="notes-state">off</em></button>
+        <button class="tool" id="check" type="button" title="Check (+30s)"><span>✔</span>Check</button>
+        <button class="tool" id="hint" type="button" title="Hint (+60s)"><span>💡</span>Hint</button>
+      </div>
+      <div class="numpad" id="numpad"></div>
+      {% if session.mode == 'random' %}
+        <button class="btn btn-outline-secondary btn-sm" id="forfeit" type="button">Give up</button>
+      {% endif %}
+      <p class="muted keys-help">Keys: arrows to move · 1–9 to fill · N notes · Backspace erase · P pause</p>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="result-modal" class="game-dialog hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">×</button>
+    <h2 id="result-title"></h2>
+    <div class="result-stats" id="result-stats"></div>
+    <div class="modal-actions">
+      {% if session.mode == 'random' %}
+        <form method="post" action="{{ url_for('sudoku.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="difficulty" value="{{ session.variant }}">
+          <input type="hidden" name="mode" value="random">
+          <button class="btn btn-primary" type="submit">New puzzle</button>
+        </form>
+      {% endif %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('sudoku.lobby') }}">Lobby</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('games.leaderboard', game='sudoku', variant=session.variant, mode=session.mode) }}">🏆 Leaderboard</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  window.SUDOKU = {
+    stateUrl: "{{ url_for('sudoku.api_state', session_id=session.id) }}",
+    saveUrl: "{{ url_for('sudoku.api_save', session_id=session.id) }}",
+    checkUrl: "{{ url_for('sudoku.api_check', session_id=session.id) }}",
+    hintUrl: "{{ url_for('sudoku.api_hint', session_id=session.id) }}",
+    forfeitUrl: "{{ url_for('sudoku.api_forfeit', session_id=session.id) }}",
+  };
+</script>
+<script src="{{ url_for('static', filename='games/sudoku/sudoku.js') }}"></script>
+{% endblock %}

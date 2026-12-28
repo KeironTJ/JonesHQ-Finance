@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% from 'shared/_ui.html' import page_header %}
+{% block title %}Leaderboards{% endblock %}
+{% block content %}
+{{ page_header('Leaderboards', 'Compare results within your household or against pseudonymous players across Family HQ.') }}
+{% if game %}
+<div class="btn-group mb-3" role="group" aria-label="Leaderboard scope">
+    {% for key, label in [('household', 'Household'), ('global', 'Global')] %}
+    <a class="btn {{ 'btn-primary' if scope == key else 'btn-outline-primary' }}"
+       href="{{ url_for('games.leaderboard', game=game.key, variant=variant, mode=mode, period=period, scope=key) }}"
+       {% if scope == key %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</div>
+<form class="row g-2 align-items-end mb-3" method="get">
+    <input type="hidden" name="scope" value="{{ scope }}">
+    <div class="col-sm">
+        <label class="form-label" for="game-filter-game">Game</label>
+        <select class="form-select" name="game" id="game-filter-game">
+            {% for option in catalog.values() %}<option value="{{ option.key }}"{% if game.key == option.key %} selected{% endif %}>{{ option.name }}</option>{% endfor %}
+        </select>
+    </div>
+    {% for name, label, options, selected in [
+        ('variant', 'Variant', game.variants, variant),
+        ('mode', 'Mode', game.modes, mode),
+        ('period', 'Period', [('all', 'All time'), ('week', 'Last 7 days'), ('today', 'Today')], period),
+    ] %}
+    <div class="col-sm">
+        <label class="form-label" for="game-filter-{{ name }}">{{ label }}</label>
+        <select class="form-select" name="{{ name }}" id="game-filter-{{ name }}">
+            {% for value, title in options %}<option value="{{ value }}"{% if selected == value %} selected{% endif %}>{{ title }}</option>{% endfor %}
+        </select>
+    </div>
+    {% endfor %}
+    <div class="col-auto"><button class="btn btn-primary">Apply</button></div>
+</form>
+{% if rows %}
+<p class="text-muted">Ranked by {{ {'best': 'best score', 'fastest': 'fastest win', 'total': 'total score'}[game.ranking] }}.</p>
+<div class="table-responsive">
+    <table class="table table-striped">
+        <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">Played</th>
+            <th scope="col">{{ game.win_label }}</th><th scope="col">Total score</th><th scope="col">Best score</th>
+            {% if game.ranking == 'fastest' %}<th scope="col">Best time (s)</th>{% endif %}
+            <th scope="col">Avg. {{ game.moves_label }} (wins)</th>
+        </tr></thead>
+        <tbody>
+        {% for row in rows %}
+        <tr><td>{{ loop.index }}</td><th scope="row">{{ row.player }}</th><td>{{ row.played }}</td>
+            <td>{{ row.wins }}</td><td>{{ row.points }}</td><td>{{ row.best_score }}</td>
+            {% if game.ranking == 'fastest' %}<td>{{ row.best_time if row.best_time is not none else '—' }}</td>{% endif %}
+            <td>{{ '%.1f'|format(row.avg_moves) if row.avg_moves is not none else '—' }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="text-muted">No finished games match these filters.</p>
+{% endif %}
+{% else %}
+<p class="text-muted">No games are available yet.</p>
+{% endif %}
+{% endblock %}

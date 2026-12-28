@@ -17,6 +17,7 @@ HOUSEHOLD_TABLES = (
     'forum_mentions', 'forum_notifications', 'forum_reactions', 'forum_attachments', 'forum_posts', 'forum_topics', 'forum_categories',
     'reward_points', 'reward_achievement_unlocks', 'reward_achievements', 'reward_chore_templates',
     'reward_requests', 'reward_goals', 'reward_jobs', 'household_rewards',
+    'game_sessions',
     'household_tasks', 'task_lists',
     'activity_attendees', 'activities',
     'planned_meals', 'meals',

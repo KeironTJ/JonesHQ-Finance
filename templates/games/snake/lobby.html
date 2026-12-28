@@ -1,0 +1,47 @@
+{% extends "games/game_base.html" %}
+{% block title %}Snake · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/snake/snake.css') }}">{% endblock %}
+{% block game_content %}
+<div class="sn-lobby-header">
+  <h1 class="sn-logo">🐍 Snake</h1>
+  <p class="muted">Steer with the arrow keys, WASD or swipes. Eat apples to grow, avoid the walls and your own tail.
+    Faster speeds score more per apple: <strong>Slow ×1</strong>, <strong>Normal ×2</strong>, <strong>Fast ×3</strong>.</p>
+</div>
+
+<div class="sn-speed-grid">
+  {% for value, label in speeds.items() %}
+    {% set mult = ticks[value][1] %}
+    <div class="sn-speed-card{{ ' featured' if value == game.default_variant }}">
+      <div class="sn-preview speed-{{ value }}" aria-hidden="true">
+        {% for i in range(5) %}<span style="--i: {{ i }}"></span>{% endfor %}<i></i>
+      </div>
+      <h3>{{ label }}</h3>
+      <p class="muted sn-small">{{ ticks[value][0] }} ms per step · {{ 10 * mult }} pts per apple</p>
+      <p class="muted">Your best: <strong>{{ best.get(value, 0) }}</strong></p>
+      {% if current_user.is_authenticated %}
+        <form method="post" action="{{ url_for('snake.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="speed" value="{{ value }}">
+          <button class="btn btn-primary" type="submit">Play</button>
+        </form>
+      {% else %}
+        <a class="btn btn-primary" href="{{ url_for('auth.login', next=request.path) }}">Log in to play</a>
+      {% endif %}
+
+      <div class="sn-top">
+        <div class="sn-top-title">Top 5</div>
+        {% if top[value] %}
+          <ol>
+            {% for row in top[value] %}
+              <li><span>{{ row.player }}</span><b>{{ row.best_score }}</b></li>
+            {% endfor %}
+          </ol>
+        {% else %}
+          <p class="muted sn-small">No scores yet – be the first!</p>
+        {% endif %}
+        <a class="sn-small" href="{{ url_for('games.leaderboard', game='snake', variant=value, mode='classic') }}">Full leaderboard →</a>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+{% endblock %}

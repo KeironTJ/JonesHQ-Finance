@@ -1,0 +1,70 @@
+{% extends "games/game_base.html" %}
+{% block title %}Minesweeper · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/minesweeper/minesweeper.css') }}">{% endblock %}
+{% macro level_button(value, label, mode, sub, cls='') %}
+  {% set dims = sizes[value] %}
+  {% if current_user.is_authenticated %}
+    <form method="post" action="{{ url_for('minesweeper.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="variant" value="{{ value }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <button class="level-btn {{ value }} {{ cls }}" type="submit">
+        <span class="name">{{ label }}</span>
+        <span class="dims">{{ dims[1] }}×{{ dims[0] }} · {{ dims[2] }} 💣</span>
+        <span class="sub">{{ sub }}</span>
+        <span class="best">Best: {{ best.get(value) | duration }}</span>
+      </button>
+    </form>
+  {% else %}
+    <a class="level-btn {{ value }}" href="{{ url_for('auth.login', next=request.path) }}">
+      <span class="name">{{ label }}</span>
+      <span class="dims">{{ dims[1] }}×{{ dims[0] }} · {{ dims[2] }} 💣</span>
+      <span class="sub">Log in to play</span>
+    </a>
+  {% endif %}
+{% endmacro %}
+{% block game_content %}
+<div class="m-lobby-header">
+  <div class="m-logo" aria-hidden="true">
+    {% for c in ['1', '', 'f', '2', '3', 'm', '', '1', '2'] %}
+      <span class="{{ 'raised' if c in ['f', 'm'] else 'n' ~ c }}">{{ '🚩' if c == 'f' else ('💣' if c == 'm' else c) }}</span>
+    {% endfor %}
+  </div>
+  <h1>Minesweeper</h1>
+  <p class="muted">Reveal every safe square without hitting a mine. Numbers count the mines touching a square. Your first click is always safe. Faster clears rank higher.</p>
+</div>
+
+<h2 class="section-title">📅 Daily boards</h2>
+<div class="level-grid">
+  {% for value, label in levels %}
+    {% set s = daily_status.get(value) %}
+    {% if not s %}
+      {{ level_button(value, label, 'daily', 'Play today') }}
+    {% elif s.status == 'won' %}
+      {{ level_button(value, label, 'daily', '✓ Cleared in ' ~ (s.duration | duration), 'won') }}
+    {% elif s.status == 'lost' %}
+      {{ level_button(value, label, 'daily', '💥 Boom', 'lost') }}
+    {% elif s.state.started %}
+      {{ level_button(value, label, 'daily', 'Resume · ' ~ (elapsed(s.state) | duration), 'progress') }}
+    {% else %}
+      {{ level_button(value, label, 'daily', 'Play today') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<h2 class="section-title">♾️ Unlimited</h2>
+<div class="level-grid">
+  {% for value, label in levels %}
+    {% set s = saved.get(value) %}
+    {% if s and s.state.started %}
+      {{ level_button(value, label, 'random', 'Resume · ' ~ (elapsed(s.state) | duration), 'progress') }}
+    {% else %}
+      {{ level_button(value, label, 'random', 'New board') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='minesweeper') }}">View Minesweeper leaderboards →</a>
+</p>
+{% endblock %}

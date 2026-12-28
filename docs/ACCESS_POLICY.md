@@ -7,8 +7,8 @@
 2. **Household membership:** the selected membership determines the household,
    owner/member role and local access choices. `family_id` remains the hard
    boundary between households.
-3. **Module access:** `HouseholdMembership.allowed_modules` grants `finance`
-   and/or `household`. Household owners manage these under Central settings,
+3. **Module access:** `HouseholdMembership.allowed_modules` grants `finance`,
+   `household` and/or `games`. Household owners manage these under Central settings,
    **Household & people > Member access**, independently for each membership.
 4. **Feature permissions:** Finance sections further restrict a granted module.
    Removing module access preserves section choices, so restoring the module
@@ -27,6 +27,13 @@ Core appearance and sign-in security remain available without Finance.
 These grants are **not recurring-payment or billing entitlements**. A future billing
 layer must compose with membership and account restrictions, not replace them.
 
+Games is off by default for every membership, including existing memberships.
+Members without the grant cannot see its entry points or open Games pages and
+APIs. Saved game state and personal stats are visible only to their player in
+the household of play. Household leaderboards show current members' display
+names. Global leaderboards show only aggregate game results with pseudonymous
+player labels; they expose neither account nor household names.
+
 ## Managed child accounts
 
 An active household owner can create a **new** managed-child account through
@@ -39,7 +46,8 @@ Children start as members with Household Hub allowed, no Finance grant and no
 Finance sections. Finance, household administration, self-joining households,
 self-deletion and operator tools remain blocked across households even if a
 local role or module grant is incorrect. Children can use the Household Hub
-calendar, My day, appearance and sign-in security.
+calendar, My day, appearance and sign-in security. They can also use Games when
+granted access, without enabling Finance or household administration.
 
 Children with Household Hub access start at `/household/my-day` after sign-in
 and on `/`; `/central/` renders the same child page. Explicit safe destinations are

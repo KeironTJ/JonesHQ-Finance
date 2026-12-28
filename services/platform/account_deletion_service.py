@@ -13,6 +13,7 @@ from models import (
     User, UserRecoveryCode, UserSession, Vehicle,
 )
 from models.family import HouseholdMembership
+from models.games import GameSession
 from models.calendar_event import CalendarEvent
 from models.activities import ActivityAttendee
 from models.household_tasks import HouseholdTask, TaskList
@@ -48,6 +49,7 @@ DOMAIN_CHILDREN = (
 )
 DELETE_ORDER = (
     RewardPointEntry, RewardRequest, RewardGoal, RewardJob,
+    GameSession,
     HouseholdTask, TaskList,
     ActivityAttendee,
     CalendarEvent,
@@ -110,6 +112,9 @@ class AccountDeletionService:
                 if family_id != parents[parent_id]:
                     raise ValueError('Linked household data is inconsistent. Contact the service operator before deletion.')
                 plan.setdefault(child.__table__, {})[row_id] = family_id
+        plan[GameSession.__table__] = dict(db.session.execute(select(
+            GameSession.id, GameSession.family_id,
+        ).where(GameSession.user_id == user.id)).all())
         memberships = db.session.execute(select(HouseholdMembership.id, HouseholdMembership.family_id).where(
             HouseholdMembership.user_id == user.id,
         ))

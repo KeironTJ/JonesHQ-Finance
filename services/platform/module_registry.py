@@ -1,6 +1,7 @@
 from flask import current_app
 
 from blueprints.finance import MODULE as FINANCE_MODULE
+from blueprints.games import MODULE as GAMES_MODULE
 from blueprints.household import MODULE as HOUSEHOLD_MODULE
 from services.household.membership_service import HouseholdMembershipService
 
@@ -8,6 +9,7 @@ from services.household.membership_service import HouseholdMembershipService
 _MODULES = (
     FINANCE_MODULE,
     HOUSEHOLD_MODULE,
+    GAMES_MODULE,
 )
 
 _CENTRAL_DESTINATION = ('Central Hub', 'central.hub')
@@ -61,7 +63,8 @@ class ModuleRegistry:
                 and ModuleAccessService.can_access(user, module['key'])
             )
             module['has_household'] = has_household
-            modules.append(module)
+            if module['can_open'] or not module.get('hide_without_access'):
+                modules.append(module)
         return modules
 
     @staticmethod

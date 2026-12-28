@@ -1,0 +1,54 @@
+{% extends "games/game_base.html" %}
+{% block title %}2048 ({{ session.variant }}×{{ session.variant }}) · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/game2048/2048.css') }}">{% endblock %}
+{% block game_content %}
+<div class="g-wrap" style="--size: {{ session.variant }}">
+  <div class="g-top">
+    <div>
+      <h1 class="g-logo small">2048</h1>
+      <span class="muted">{{ session.variant }}×{{ session.variant }}</span>
+    </div>
+    <div class="scores">
+      <div class="score-box"><span class="label">Score</span><span id="score">0</span><span id="gain"></span></div>
+      <div class="score-box"><span class="label">Best</span><span id="best">{{ best }}</span></div>
+    </div>
+  </div>
+
+  <div class="g-actions">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('game2048.lobby') }}">← Lobby</a>
+    <span class="muted" id="moves">0 moves</span>
+    <form method="post" action="{{ url_for('game2048.start') }}" id="restart-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="size" value="{{ session.variant }}">
+      <input type="hidden" name="restart" value="1">
+      <button class="btn btn-sm" type="submit">New game</button>
+    </form>
+  </div>
+
+  <div class="board" id="board">
+    <div class="cells">{% for i in range((session.variant|int) ** 2) %}<span></span>{% endfor %}</div>
+    <div class="tiles" id="tiles"></div>
+
+    <div class="overlay hidden" id="overlay">
+      <h2 id="overlay-title"></h2>
+      <p id="overlay-text"></p>
+      <div class="overlay-actions">
+        <button class="btn btn-primary" id="keep-going" type="button">Keep going</button>
+        <button class="btn btn-primary" id="play-again" type="button">Play again</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('games.leaderboard', game='game2048', variant=session.variant) }}">🏆 Leaderboard</a>
+      </div>
+    </div>
+  </div>
+
+  <p class="muted hint">Arrow keys / WASD or swipe to move. Your game saves after every move.</p>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  window.G2048 = {
+    stateUrl: "{{ url_for('game2048.api_state', session_id=session.id) }}",
+    moveUrl: "{{ url_for('game2048.api_move', session_id=session.id) }}",
+  };
+</script>
+<script src="{{ url_for('static', filename='games/game2048/2048.js') }}"></script>
+{% endblock %}

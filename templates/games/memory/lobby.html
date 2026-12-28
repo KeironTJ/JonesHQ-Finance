@@ -1,0 +1,66 @@
+{% extends "games/game_base.html" %}
+{% block title %}Memory Match · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/memory/memory.css') }}">{% endblock %}
+{% macro size_button(value, label, mode, sub, cls='') %}
+  {% set rows, cols = value.split('x') %}
+  {% if current_user.is_authenticated %}
+    <form method="post" action="{{ url_for('memory.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="variant" value="{{ value }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <button class="size-btn {{ cls }}" type="submit">
+        <span class="mini" style="--c: {{ cols }}">{% for _ in range(rows|int * cols|int) %}<i></i>{% endfor %}</span>
+        <span class="name">{{ label }}</span>
+        <span class="sub">{{ sub }}</span>
+        <span class="best">Best: {{ best.get(value, '–') }}{{ ' pts' if best.get(value) is not none }}</span>
+      </button>
+    </form>
+  {% else %}
+    <a class="size-btn" href="{{ url_for('auth.login', next=request.path) }}">
+      <span class="mini" style="--c: {{ cols }}">{% for _ in range(rows|int * cols|int) %}<i></i>{% endfor %}</span>
+      <span class="name">{{ label }}</span><span class="sub">Log in to play</span>
+    </a>
+  {% endif %}
+{% endmacro %}
+{% macro progress(s) %}{{ (s.state.matched | length) // 2 }}/{{ (s.state.faces | length) // 2 }} pairs{% endmacro %}
+{% block game_content %}
+<div class="m-lobby-header">
+  <div class="m-logo" aria-hidden="true">
+    <span class="back"></span><span class="face">🐼</span><span class="face">🐼</span><span class="back"></span>
+  </div>
+  <h1>Memory Match</h1>
+  <p class="muted">Flip two cards per move and find every pair. Each pair is worth 100 points; every extra move costs 15 and every second costs 2.</p>
+</div>
+
+<h2 class="section-title">📅 Daily boards</h2>
+<div class="size-grid">
+  {% for value, label in sizes %}
+    {% set s = daily_status.get(value) %}
+    {% if not s %}
+      {{ size_button(value, label, 'daily', 'Play today') }}
+    {% elif s.status == 'won' %}
+      {{ size_button(value, label, 'daily', '✓ ' ~ s.score ~ ' pts · ' ~ s.moves ~ ' moves', 'won') }}
+    {% elif s.status == 'lost' %}
+      {{ size_button(value, label, 'daily', '✗ Gave up', 'lost') }}
+    {% else %}
+      {{ size_button(value, label, 'daily', 'Resume · ' ~ progress(s), 'progress') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<h2 class="section-title">♾️ Unlimited</h2>
+<div class="size-grid">
+  {% for value, label in sizes %}
+    {% set s = saved.get(value) %}
+    {% if s %}
+      {{ size_button(value, label, 'random', 'Resume · ' ~ progress(s), 'progress') }}
+    {% else %}
+      {{ size_button(value, label, 'random', 'New board') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='memory') }}">View Memory Match leaderboards →</a>
+</p>
+{% endblock %}

@@ -100,6 +100,34 @@ def test_revocation_is_immediate_and_does_not_change_section_choices(app, family
     assert member_client.get('/finance/income').status_code == 403
 
 
+@pytest.mark.parametrize('managed', [False, True])
+def test_owner_can_toggle_games_for_each_member(app, family, user, managed):
+    member = child(family, user) if managed else adult(family)
+    owner_client = app.test_client()
+    member_client = app.test_client()
+    login_client(owner_client, user.id)
+    login_client(member_client, member.id)
+
+    g.pop('_login_user', None)
+    assert b'href="/games"' not in member_client.get('/central/').data
+    assert member_client.get('/games').status_code == 403
+
+    g.pop('_login_user', None)
+    assert f'id="module-{member.id}-games"'.encode() in owner_client.get('/central/settings/access').data
+    access_url = f'/central/settings/access/members/{member.id}'
+    assert owner_client.post(access_url, data={'modules': ['household', 'games']}).status_code == 302
+    g.pop('_login_user', None)
+    assert b'Open Games' in member_client.get('/central/').data
+    assert member_client.get('/games').status_code == 200
+    assert b'href="/games/leaderboard"' in member_client.get('/games').data
+
+    g.pop('_login_user', None)
+    assert owner_client.post(access_url, data={'modules': ['household']}).status_code == 302
+    g.pop('_login_user', None)
+    assert b'href="/games"' not in member_client.get('/central/').data
+    assert member_client.get('/games/leaderboard').status_code == 403
+
+
 def test_module_grants_are_household_scoped(app, family, user):
     other_family = Family(name='Other household')
     db.session.add(other_family)

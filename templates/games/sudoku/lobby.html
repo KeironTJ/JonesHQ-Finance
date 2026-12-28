@@ -1,0 +1,62 @@
+{% extends "games/game_base.html" %}
+{% block title %}Sudoku · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/sudoku/sudoku.css') }}">{% endblock %}
+{% macro level_button(value, label, mode, sub, cls='') %}
+  {% if current_user.is_authenticated %}
+    <form method="post" action="{{ url_for('sudoku.start') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="difficulty" value="{{ value }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <button class="level-btn {{ value }} {{ cls }}" type="submit">
+        <span class="name">{{ label }}</span>
+        <span class="sub">{{ sub }}</span>
+        <span class="best">Best: {{ best.get(value) | duration }}</span>
+      </button>
+    </form>
+  {% else %}
+    <a class="level-btn {{ value }}" href="{{ url_for('auth.login', next=request.path) }}">
+      <span class="name">{{ label }}</span><span class="sub">Log in to play</span>
+    </a>
+  {% endif %}
+{% endmacro %}
+{% block game_content %}
+<div class="s-lobby-header">
+  <div class="s-logo">
+    {% for d in '539172846' %}<span class="{{ 'given' if loop.index0 % 2 == 0 }}">{{ d }}</span>{% endfor %}
+  </div>
+  <h1>Sudoku</h1>
+  <p class="muted">Fill every row, column and 3×3 box with the digits 1 to 9. Faster solves rank higher. Checks add 30s and hints add 60s to your time.</p>
+</div>
+
+<h2 class="section-title">📅 Daily puzzles</h2>
+<div class="level-grid">
+  {% for value, label in levels %}
+    {% set s = daily_status.get(value) %}
+    {% if not s %}
+      {{ level_button(value, label, 'daily', 'Play today') }}
+    {% elif s.status == 'won' %}
+      {{ level_button(value, label, 'daily', '✓ Solved in ' ~ (s.duration | duration), 'won') }}
+    {% elif s.status == 'lost' %}
+      {{ level_button(value, label, 'daily', '✗ Gave up', 'lost') }}
+    {% else %}
+      {{ level_button(value, label, 'daily', 'Resume · ' ~ (s.state.elapsed | duration), 'progress') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<h2 class="section-title">♾️ Unlimited</h2>
+<div class="level-grid">
+  {% for value, label in levels %}
+    {% set s = saved.get(value) %}
+    {% if s %}
+      {{ level_button(value, label, 'random', 'Resume · ' ~ (s.state.elapsed | duration), 'progress') }}
+    {% else %}
+      {{ level_button(value, label, 'random', 'New puzzle') }}
+    {% endif %}
+  {% endfor %}
+</div>
+
+<p style="text-align:center; margin-top:2rem">
+  <a href="{{ url_for('games.leaderboard', game='sudoku') }}">View Sudoku leaderboards →</a>
+</p>
+{% endblock %}

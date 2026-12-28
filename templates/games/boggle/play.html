@@ -1,0 +1,79 @@
+{% extends "games/game_base.html" %}
+{% set size_label = '4×4' if session.variant == '4' else '5×5' %}
+{% block title %}Boggle ({{ size_label }}) · Games{% endblock %}
+{% block game_css %}<link rel="stylesheet" href="{{ url_for('static', filename='games/boggle/boggle.css') }}">{% endblock %}
+{% block game_content %}
+<div class="b-wrap">
+  <div class="b-top">
+    <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('boggle.lobby') }}">← Lobby</a>
+    <div class="b-title">
+      <strong>{{ size_label }}</strong>
+      <span class="muted">· {{ 'Daily ' ~ session.puzzle_key if session.mode == 'daily' else 'Unlimited' }}</span>
+    </div>
+    <div class="b-clock" id="clock">3:00</div>
+  </div>
+  <div class="timer-bar"><div id="timer-fill"></div></div>
+
+  <div class="b-main">
+    <div class="b-play">
+      <div class="current" id="current"><span id="current-word">&nbsp;</span></div>
+      <div class="board-holder" id="board-holder">
+        <div class="board n{{ session.variant }}" id="board" aria-label="Letter dice"></div>
+        <svg class="lines" id="lines" aria-hidden="true"><polyline id="line" points=""></polyline></svg>
+      </div>
+      <div class="b-actions">
+        <button class="btn btn-outline-secondary btn-sm" id="clear" type="button">Clear</button>
+        <button class="btn btn-primary btn-sm" id="submit" type="button">Submit ⏎</button>
+        <button class="btn btn-outline-secondary btn-sm" id="end" type="button">End game</button>
+      </div>
+      <p class="muted keys-help">Drag across the dice or type a word · Enter submits · Esc clears</p>
+    </div>
+
+    <aside class="b-side">
+      <div class="score-box">
+        <div><b id="score">0</b><span>points</span></div>
+        <div><b id="word-count">0</b><span>words</span></div>
+      </div>
+      <div class="target">
+        <div class="target-label"><span>Target</span><span id="target-text"></span></div>
+        <div class="target-bar"><div id="target-fill"></div></div>
+      </div>
+      <div class="found" id="found"><p class="muted empty">No words yet – get going!</p></div>
+    </aside>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<div id="result-modal" class="game-dialog hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <button class="modal-close" type="button" aria-label="Close">×</button>
+    <h2 id="result-title"></h2>
+    <div class="result-stats" id="result-stats"></div>
+    <h3 class="all-title">All words on this board</h3>
+    <div class="all-words" id="all-words"></div>
+    <div class="modal-actions">
+      {% if session.mode == 'random' %}
+        <form method="post" action="{{ url_for('boggle.start') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="size" value="{{ session.variant }}">
+          <input type="hidden" name="mode" value="random">
+          <button class="btn btn-primary" type="submit">New board</button>
+        </form>
+      {% endif %}
+      <a class="btn btn-outline-secondary" href="{{ url_for('boggle.lobby') }}">Lobby</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('games.leaderboard', game='boggle', variant=session.variant, mode=session.mode) }}">🏆 Leaderboard</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  window.BOGGLE = {
+    stateUrl: "{{ url_for('boggle.api_state', session_id=session.id) }}",
+    wordUrl: "{{ url_for('boggle.api_word', session_id=session.id) }}",
+    finishUrl: "{{ url_for('boggle.api_finish', session_id=session.id) }}",
+  };
+</script>
+<script src="{{ url_for('static', filename='games/boggle/boggle.js') }}"></script>
+{% endblock %}

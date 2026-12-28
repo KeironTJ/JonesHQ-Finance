@@ -33,8 +33,9 @@ def test_registry_owns_every_finance_blueprint(app):
     }
     assert finance_blueprints
     assert {name for name, module in owners.items() if module['key'] == 'finance'} == finance_blueprints
-    assert {module['key'] for module in owners.values()} == {'finance', 'household'}
+    assert {module['key'] for module in owners.values()} == {'finance', 'household', 'games'}
     assert owners['household']['home_endpoint'] == 'household.calendar'
+    assert owners['games']['home_endpoint'] == 'games.index'
     assert not {'auth', 'central', 'family', 'preferences', 'site_admin'} & set(owners)
 
 
