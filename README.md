@@ -85,8 +85,9 @@ leaderboard defaults to your household (using member display names); switching
 to Global shows aggregate scores and times under pseudonyms, not account or
 household names. Game scores are separate from household reward points.
 Ranked Sudoku and Nonograms times include wall-clock time and hint/check penalties.
-Tetris retains the original browser simulation with server-side result plausibility
-checks, not full replay verification.
+Tetris is server-authoritative: the browser streams each input (move, rotate, drop,
+hold, lock) and the server replays it on its own board, rejecting illegal moves and
+computing the score, lines, level and game over itself.
 
 Household owners can enable up to 10 reward points under **Games → Games
 settings**. Eligible Household Hub rewards participants earn the configured

@@ -104,6 +104,47 @@
   let softHeld = false, dasDir = 0, dasTimer = 0, arrTimer = 0;
   const dirsHeld = { "-1": false, "1": false };
 
+  // ---------- Server sync ----------
+  // The server replays every input (engine.apply_actions) and owns the score; see engine.py for codes.
+  const FLUSH_MS = 1000;
+  let pending = "", batchSeq = 0, chain = Promise.resolve(), syncError = null, serverResult = null, flushTimer = null;
+
+  function record(action) {
+    if (board) pending += action;
+  }
+
+  function flush() {
+    if (!pending) return chain;
+    const actions = pending, seq = batchSeq++;
+    const expected = { score, lines, pieces };
+    pending = "";
+    chain = chain.then(() => sendMoves(seq, actions, expected));
+    return chain;
+  }
+
+  async function sendMoves(seq, actions, expected) {
+    if (syncError) return;
+    try {
+      const res = await fetch(cfg.movesUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+        body: JSON.stringify({ seq, actions }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        syncError = data.error || "The server rejected this game.";
+      } else {
+        serverResult = data;
+        if (data.score !== expected.score || data.lines !== expected.lines || data.pieces !== expected.pieces) {
+          syncError = "This game went out of sync with the server.";
+        }
+      }
+    } catch (err) {
+      syncError = "Network error – this game could not be saved.";
+    }
+    if (syncError && phase !== "over" && phase !== "idle") gameOver();
+  }
+
   function resetGame(seed) {
     board = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
     nextPiece = bagGenerator(seed);
@@ -157,6 +198,7 @@
   function shift(dir) {
     if (!cur || collides(cur.type, cur.rot, cur.x + dir, cur.y)) return false;
     cur.x += dir;
+    record(dir < 0 ? "L" : "R");
     manipulated();
     return true;
   }
@@ -164,6 +206,7 @@
   function stepDown(soft) {
     if (collides(cur.type, cur.rot, cur.x, cur.y + 1)) return false;
     cur.y++;
+    record(soft ? "S" : "G");
     // Drop points only count for rows the piece hasn't been below before
     if (soft && cur.y > lowestY) score += 1;
     reachedRow(cur.y);
@@ -178,6 +221,7 @@
       const x = cur.x + kx, y = cur.y - ky;
       if (!collides(cur.type, to, x, y)) {
         cur.x = x; cur.y = y; cur.rot = to;
+        record(dir > 0 ? "C" : "W");
         reachedRow(y);
         manipulated();
         return;
@@ -187,6 +231,7 @@
 
   function hardDrop() {
     if (!cur) return;
+    record("D");
     const startCells = cellsOf(cur.type, cur.rot, cur.x, cur.y);
     const startY = cur.y;
     while (!collides(cur.type, cur.rot, cur.x, cur.y + 1)) cur.y++;
@@ -202,6 +247,7 @@
 
   function holdPiece() {
     if (!cur || holdUsed) return;
+    record("H");
     const type = cur.type;
     let ok;
     if (hold) {
@@ -305,7 +351,10 @@
 
     if (onGround()) {
       lockTimer += dt;
-      if (lockTimer >= LOCK_DELAY) lockPiece();
+      if (lockTimer >= LOCK_DELAY) {
+        record("K");
+        lockPiece();
+      }
     }
   }
 
@@ -554,7 +603,10 @@
       const res = await fetch(cfg.beginUrl, { method: "POST", headers: { "X-CSRFToken": csrf } });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not start the game.");
+      pending = ""; batchSeq = 0; chain = Promise.resolve(); syncError = null; serverResult = null;
       resetGame(data.seed);
+      clearInterval(flushTimer);
+      flushTimer = setInterval(flush, FLUSH_MS);
       countdown(() => { phase = "playing"; spawnNext(); });
     } catch (err) {
       phase = "idle";
@@ -585,20 +637,24 @@
     phase = "over";
     overT = 0;
     releaseAll();
-    const result = { score, lines, level, pieces, duration_ms: Math.round(activeMs) };
-    let saved = null, error = null;
-    try {
-      const res = await fetch(cfg.finishUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
-        body: JSON.stringify(result),
-      });
-      const data = await res.json();
-      if (res.ok) saved = data;
-      else error = data.error || "Could not save your result.";
-    } catch (err) {
-      error = "Network error – your result was not saved.";
+    clearInterval(flushTimer);
+    await flush();
+    let saved = null, error = syncError;
+    if (!error && serverResult && serverResult.over) {
+      saved = serverResult;
+    } else if (!error) {
+      // The server didn't see the run end (e.g. nothing was sent yet), so close it there
+      try {
+        const res = await fetch(cfg.finishUrl, { method: "POST", headers: { "X-CSRFToken": csrf } });
+        const data = await res.json();
+        if (res.ok) saved = data;
+        else error = data.error || "Could not save your result.";
+      } catch (err) {
+        error = "Network error – your result was not saved.";
+      }
     }
+    const src = saved || { score: 0, lines, level, pieces };
+    const result = { score: src.score, lines: src.lines, level: src.level, pieces: src.pieces, duration_ms: Math.round(activeMs) };
     setTimeout(() => showResult(result, saved, error), Math.max(0, OVER_MS - overT) + 200);
   }
 

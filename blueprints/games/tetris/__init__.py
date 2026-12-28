@@ -82,10 +82,38 @@ def play(session_id):
     return render_template("games/tetris/play.html", game=GAME, session=session, best=best)
 
 
+
+
+def _progress(session):
+    s = session.state
+    return {key: s.get(key, 0) for key in ("score", "lines", "level", "pieces")} | {
+        "over": bool(s.get("over")), "status": session.status,
+    }
+
+
+def _finish(session):
+    """Close the run using the server's own board state; the client never reports a score."""
+    previous_best = _best_scores().get(session.variant, 0) or 0
+    s = session.state
+    elapsed = max(0.0, engine.now() - s["began"])
+    session.state = {**s, "over": True, "cur": None, "duration_ms": round(elapsed * 1000)}
+    session.moves = s["lines"]
+    session.finish(won=s["lines"] >= engine.WIN_LINES, score=s["score"], duration=round(elapsed))
+    return {"best": max(previous_best, session.score), "new_best": session.score > previous_best}
+
+
+def _reject(session, reason):
+    session.state = {**session.state, "rejected": reason, "over": True, "cur": None}
+    session.moves = 0
+    session.finish(won=False, score=0)
+    common.commit()
+    return jsonify(error=f"Result rejected: {reason}."), 400
+
+
 @bp.route("/api/<int:session_id>/begin", methods=["POST"])
 @login_required
 def api_begin(session_id):
-    """Start (or restart) a run: issues a fresh seed and resets the server-side clock."""
+    """Start (or restart) a run: fresh seed, empty board and a server-side clock."""
     session = common.get_own_session(GAME_KEY, session_id)
     if session.finished:
         return jsonify(error="This game is over."), 400
@@ -94,32 +122,36 @@ def api_begin(session_id):
     return jsonify(seed=session.state["seed"], start_level=session.state["start_level"])
 
 
-@bp.route("/api/<int:session_id>/finish", methods=["POST"])
+@bp.route("/api/<int:session_id>/moves", methods=["POST"])
 @login_required
-def api_finish(session_id):
+@limiter.limit("240 per minute", key_func=common.player_limit_key)
+def api_moves(session_id):
+    """Replay the next batch of inputs on the server's board."""
     session = common.get_own_session(GAME_KEY, session_id)
     if session.finished:
         return jsonify(error="This game is over."), 400
-
-    result = engine.parse_result(request.get_json(silent=True))
-    reason = "Malformed result" if result is None else engine.validate_result(session.state, result)
-    if reason:
-        session.state = {**session.state, "rejected": reason}
-        session.moves = 0
-        session.finish(won=False, score=0)
-        common.commit()
-        return jsonify(error=f"Result rejected: {reason}."), 400
-
-    previous_best = _best_scores().get(session.variant, 0) or 0
-    session.state = {**session.state, **result}
-    session.moves = result["lines"]
-    session.finish(
-        won=result["lines"] >= engine.WIN_LINES,
-        score=result["score"],
-        duration=round(result["duration_ms"] / 1000),
-    )
+    data = common.json_object()
+    if data.get("seq") != session.state.get("batch"):
+        return jsonify(error="Moves arrived out of order. Reload to start a new game."), 409
+    try:
+        state = engine.apply_actions(session.state, data.get("actions"))
+    except engine.IllegalMove as exc:
+        return _reject(session, str(exc))
+    session.state = {**state, "batch": state["batch"] + 1}
+    extra = _finish(session) if state["over"] else {}
     common.commit()
-    return jsonify(
-        score=session.score, lines=session.moves, status=session.status,
-        best=max(previous_best, session.score), new_best=session.score > previous_best,
-    )
+    return jsonify(**_progress(session), **extra)
+
+
+@bp.route("/api/<int:session_id>/finish", methods=["POST"])
+@login_required
+def api_finish(session_id):
+    """End the current run early (e.g. the player gave up); scores what the server has seen."""
+    session = common.get_own_session(GAME_KEY, session_id)
+    if session.finished:
+        return jsonify(error="This game is over."), 400
+    if "board" not in session.state:
+        return _reject(session, "Game was never started")
+    extra = _finish(session)
+    common.commit()
+    return jsonify(**_progress(session), **extra)

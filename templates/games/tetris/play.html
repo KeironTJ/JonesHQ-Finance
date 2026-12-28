@@ -89,6 +89,7 @@
 <script>
   window.TETRIS = {
     beginUrl: "{{ url_for('tetris.api_begin', session_id=session.id) }}",
+    movesUrl: "{{ url_for('tetris.api_moves', session_id=session.id) }}",
     finishUrl: "{{ url_for('tetris.api_finish', session_id=session.id) }}",
     startLevel: {{ session.state.start_level | int }},
     finished: {{ 'true' if session.finished else 'false' }},
